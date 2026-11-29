@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpen, Church, HandHeart, Heart, Plus, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, Church, HandHeart, Heart, Plus, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
