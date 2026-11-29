@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { addDaysISO, todayISO } from "@/lib/date";
-import { BIBLE_PLAN_MONTHS, BIBLE_READING_PLAN, bibleChapterProgress, biblePlanProgress } from "@/domain/bible-reading-plan";
+import { BIBLE_READING_PLAN, bibleChapterProgress, biblePlanProgress } from "@/domain/bible-reading-plan";
 import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { privateMediaService } from "@/services/private-media.service";
 
@@ -93,12 +93,12 @@ function BibleCover({ learningItemId }: { learningItemId: string }) {
   };
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border bg-background/70 p-3">
-      <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg border bg-gradient-to-br from-indigo-950 via-blue-900 to-slate-950">
+    <div className="flex items-center gap-2 rounded-xl border bg-background/70 p-2">
+      <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg border bg-gradient-to-br from-indigo-950 via-blue-900 to-slate-950">
         {photoUrl ? <img src={photoUrl} alt="Portada de la Biblia" className="h-full w-full object-cover"/> : <div className="flex h-full flex-col items-center justify-center gap-1 p-1 text-center text-white"><BookOpen className="h-5 w-5"/><span className="text-[9px] font-semibold">LA BIBLIA</span></div>}
       </div>
-      <div className="min-w-0 flex-1"><p className="text-sm font-semibold">Portada de la Biblia</p><p className="text-xs text-muted-foreground">Agrega o cambia la foto de tu Biblia.</p></div>
-      <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()} disabled={uploading || itemQuery.isLoading}><ImagePlus className="mr-1 h-4 w-4"/>{uploading ? "Subiendo…" : photoUrl ? "Cambiar foto" : "Agregar foto"}</Button>
+      <div className="min-w-0 flex-1"><p className="text-sm font-semibold">Mi Biblia</p></div>
+      <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => input.current?.click()} disabled={uploading || itemQuery.isLoading}><ImagePlus className="h-4 w-4"/><span className="ml-1">{uploading ? "Subiendo…" : "Cambiar"}</span></Button>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif" className="sr-only" onChange={upload}/>
     </div>
   );
@@ -204,7 +204,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       const wasCompleted = Boolean(existing?.completed_at) || Boolean(existing?.first_done && existing?.second_done && existing?.third_done);
       const { error } = await db.from("bible_reading_day_progress").upsert({
         cycle_id: activeCycle.id, user_id: user.id, day_number: day,
-        ...values, completed_at: completed ? existing?.completed_at ?? new Date().toISOString() : existing?.completed_at ?? null,
+        ...values, completed_at: completed ? existing?.completed_at ?? new Date().toISOString() : null,
       }, { onConflict: "cycle_id,day_number" });
       if (error) throw error;
       return { completed, newlyCompleted: completed && !wasCompleted };
@@ -267,7 +267,22 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const partialDays = progressRows.filter((row) => Number(row.first_done) + Number(row.second_done) + Number(row.third_done) > 0 && !(row.first_done && row.second_done && row.third_done)).length;
   const percent = biblePlanProgress(completedDays);
   const currentDayNumber = activeCycle?.mode === "annual_plan" ? dayNumberForDate(activeCycle.start_date, todayISO()) : 0;
-  const currentPlanMonth = BIBLE_READING_PLAN[Math.max(0, Math.min(364, currentDayNumber - 1))]?.monthIndex ?? 0;
+  // Calendar groups follow the real start date of this cycle, not the plan's original January–December labels.
+  const cycleCalendarMonths = useMemo(() => {
+    if (!activeCycle) return [] as { name: string; days: { dayNumber: number; dayOfMonth: number; references: readonly [string,string,string] }[] }[];
+    const buckets = new Map<string, { name: string; days: { dayNumber: number; dayOfMonth: number; references: readonly [string,string,string] }[] }>();
+    for (const planDay of BIBLE_READING_PLAN) {
+      const date = addDaysISO(activeCycle.start_date, planDay.dayNumber - 1);
+      const d = new Date(date + "T12:00:00");
+      const key = date.slice(0,7);
+      const name = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric" }).format(d);
+      const bucket = buckets.get(key) ?? { name, days: [] };
+      bucket.days.push({ dayNumber: planDay.dayNumber, dayOfMonth: d.getDate(), references: planDay.references });
+      buckets.set(key, bucket);
+    }
+    return [...buckets.values()];
+  }, [activeCycle?.id, activeCycle?.start_date]);
+  const currentPlanMonth = cycleCalendarMonths.findIndex((item) => item.days.some((day) => day.dayNumber === currentDayNumber));
 
   useEffect(() => {
     if (activeCycle?.mode === "annual_plan") setSelectedMonth(currentPlanMonth);
@@ -305,7 +320,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const todayPlanDay = activeCycle?.mode === "annual_plan" && currentDayNumber >= 1 && currentDayNumber <= 365
     ? BIBLE_READING_PLAN[currentDayNumber - 1]
     : undefined;
-  const month = BIBLE_PLAN_MONTHS[selectedMonth];
+  const month = cycleCalendarMonths[selectedMonth];
   const monthProgress = month?.days.filter((day) => {
     const row = progressByDay.get(day.dayNumber);
     return row?.first_done && row?.second_done && row?.third_done;
@@ -320,7 +335,8 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
 
   if (!activeCycle && latestCycle?.status === "completed") {
     return (
-      <section className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">\n        <BibleCover learningItemId={learningItemId}/>
+      <section className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+        <BibleCover learningItemId={learningItemId}/>
         <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-primary"/><h3 className="font-semibold">¡Completaste la lectura de la Biblia!</h3></div>
         <p className="mt-1 text-sm text-muted-foreground">Tu ciclo quedó guardado con sus 365 días. Puedes empezar otro año cuando quieras.</p>
         <Button className="mt-3" onClick={() => createCycle.mutate(latestCycle.mode)} disabled={createCycle.isPending}>Iniciar otro año de lectura</Button>
@@ -330,7 +346,8 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
 
   if (!activeCycle) {
     return (
-      <section className="space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">\n        <BibleCover learningItemId={learningItemId}/>
+      <section className="space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+        <BibleCover learningItemId={learningItemId}/>
         <div className="flex items-center gap-2"><BookOpen className="h-5 w-5 text-primary"/><h3 className="font-semibold">¿Cómo quieres leer la Biblia?</h3></div>
         <p className="mt-1 text-sm text-muted-foreground">Puedes seguir el plan diario de un año, con tres pasajes al día, o llevar una lectura completamente libre.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -347,7 +364,8 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
 
   if (activeCycle.mode === "free") {
     return (
-      <section className="space-y-3 rounded-2xl border p-4">\n        <BibleCover learningItemId={learningItemId}/>
+      <section className="space-y-3 rounded-2xl border p-4">
+        <BibleCover learningItemId={learningItemId}/>
         <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Modo libre</p><h3 className="font-semibold">Tu lectura bíblica</h3><p className="text-xs text-muted-foreground">Sin días obligatorios ni porcentaje anual.</p></div><Button size="sm" variant="outline" onClick={() => createCycle.mutate("annual_plan")} disabled={createCycle.isPending}>Cambiar al plan anual</Button></div>
         <div className="grid gap-2 sm:grid-cols-[150px_1fr]"><label className="text-xs text-muted-foreground">Fecha<Input className="mt-1" type="date" value={readingDate} onChange={(event) => setReadingDate(event.target.value)}/></label><label className="text-xs text-muted-foreground">Pasaje leído<Input className="mt-1" value={passage} onChange={(event) => setPassage(event.target.value)} placeholder="Ej. Génesis 1–3"/></label></div>
         <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Nota o reflexión (opcional)"/>
@@ -358,7 +376,8 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-card to-cyan-500/5 p-4">\n      <BibleCover learningItemId={learningItemId}/>
+    <section className="space-y-4 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-card to-cyan-500/5 p-4">
+      <BibleCover learningItemId={learningItemId}/>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><p className="text-xs font-semibold uppercase tracking-[.15em] text-primary">Plan anual</p><h3 className="flex items-center gap-2 font-semibold"><BookOpen className="h-4 w-4"/>La Biblia en 365 días</h3><p className="mt-1 text-xs text-muted-foreground">Comenzaste el {activeCycle.start_date}. Cada día tiene tres pasajes; el día suma al porcentaje solo cuando completas los tres.</p></div>
         <div className="flex flex-col items-end gap-2"><div className="rounded-xl bg-background/80 px-3 py-2 text-right"><p className="text-2xl font-bold tabular-nums">{percent}%</p><p className="text-[10px] uppercase tracking-wide text-muted-foreground">{completedDays}/365 días completos</p></div><Button size="sm" variant="outline" onClick={() => createCycle.mutate("free")} disabled={createCycle.isPending}>Cambiar a lectura libre</Button></div>
@@ -368,7 +387,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       {todayPlanDay && <div className="rounded-2xl border border-primary/30 bg-background/80 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Lecturas de hoy · Día {todayPlanDay.dayNumber}</p><p className="text-xs text-muted-foreground">{displayDate(addDaysISO(activeCycle.start_date, currentDayNumber - 1))}</p></div><span className="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">Hoy</span></div><p className="mt-2 text-sm">{todayPlanDay.references.join(" · ")}</p></div>}
       <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-primary"/><h4 className="text-sm font-semibold">Plan completo</h4></div><span className="text-xs text-muted-foreground">{monthProgress}/{month?.days.length ?? 0} días del mes completos</span></div>
       <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-12">
-        {BIBLE_PLAN_MONTHS.map((item, index) => <button key={item.name} type="button" onClick={() => setSelectedMonth(index)} className={"rounded-lg border px-1.5 py-2 text-xs transition " + (index === selectedMonth ? "border-primary bg-primary/10 font-semibold text-primary" : "bg-background/70 text-muted-foreground hover:bg-accent")}>{item.name.slice(0,3)}</button>)}
+        {cycleCalendarMonths.map((item, index) => <button key={item.name + index} type="button" onClick={() => setSelectedMonth(index)} className={"rounded-lg border px-1.5 py-2 text-xs transition " + (index === selectedMonth ? "border-primary bg-primary/10 font-semibold text-primary" : "bg-background/70 text-muted-foreground hover:bg-accent")}>{item.name}</button>)}
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
         {[
@@ -388,7 +407,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
                 <article ref={day.dayNumber === currentDayNumber ? todayCardRef : undefined} key={day.dayNumber} aria-current={day.dayNumber === currentDayNumber ? "date" : undefined} className={"min-w-0 rounded-xl border p-3 " + (day.dayNumber === currentDayNumber ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20" : "bg-background/65")}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold">Día {day.dayNumber} · {day.dayOfMonth} de {month?.name.slice(0, 3).toLowerCase()}</p>
+                      <p className="text-sm font-semibold">Día {day.dayNumber} · {day.dayOfMonth} de {month?.name}</p>
                       <p className="text-[11px] text-muted-foreground">{day.dayOfMonth} de {month?.name}</p>
                     </div>
                     <span className={"shrink-0 rounded-full px-2 py-1 text-[11px] font-medium " + (completed ? "bg-emerald-500/10 text-emerald-600" : completedCount ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
