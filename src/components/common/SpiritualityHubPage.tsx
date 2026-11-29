@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpen, Church, HandHeart, Heart, Plus, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, Church, HandHeart, Heart, Plus, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,7 +88,7 @@ export function SpiritualityHubPage() {
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Church className="h-5 w-5" /></div>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold">Espiritualidad</h1>
-          <p className="text-sm text-muted-foreground">A tu ritmo, sin rachas ni presiones.</p>
+          <p className="text-sm text-muted-foreground">Un espacio para registrar tu vida espiritual y continuar tus lecturas.</p>
         </div>
       </header>
 
@@ -156,7 +156,7 @@ export function SpiritualityHubPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{item.title || KIND_LABELS[item.kind] || item.kind}</p>
                   {item.scripture_reference && <p className="text-xs text-muted-foreground">{item.scripture_reference}</p>}
-                  {item.content && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.content}</p>}
+                  {item.content && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.content.replace(/\\n/g, "\n").replace(/\\r/g, "\r")}</p>}
                   {legacy && <p className="mt-1 text-xs text-muted-foreground">Registro histórico</p>}
                   {item.prayer_answered && <p className="mt-1 text-xs text-muted-foreground">Oración respondida</p>}
                 </div>
@@ -166,7 +166,6 @@ export function SpiritualityHubPage() {
         </>}
       </section>
 
-      <p className="flex items-start gap-2 text-xs text-muted-foreground"><Sparkles className="mt-0.5 h-4 w-4 shrink-0" /> Sin rachas ni penalizaciones. Tu historial sigue guardado.</p>
     </main>
   );
 }
