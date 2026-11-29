@@ -5,13 +5,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { usePrivatePhotos } from "@/hooks/use-private-photos";
-import { addDaysISO, todayISO } from "@/lib/date";
+import { todayISO } from "@/lib/date";
 import { BIBLE_READING_PLAN, bibleChapterProgress, biblePlanProgress } from "@/domain/bible-reading-plan";
-import { usePrivatePhotos } from "@/hooks/use-private-photos";
 
 const db = supabase as any;
 type Cycle = {
