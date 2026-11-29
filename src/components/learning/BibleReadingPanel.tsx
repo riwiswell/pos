@@ -94,11 +94,11 @@ function BibleCover({ learningItemId }: { learningItemId: string }) {
 
   return (
     <div className="flex items-center gap-2 rounded-xl border bg-background/70 p-2">
-      <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg border bg-gradient-to-br from-indigo-950 via-blue-900 to-slate-950">
+      <div className="h-32 w-24 shrink-0 overflow-hidden rounded-lg border bg-gradient-to-br from-indigo-950 via-blue-900 to-slate-950">
         {photoUrl ? <img src={photoUrl} alt="Portada de la Biblia" className="h-full w-full object-cover"/> : <div className="flex h-full flex-col items-center justify-center gap-1 p-1 text-center text-white"><BookOpen className="h-5 w-5"/><span className="text-[9px] font-semibold">LA BIBLIA</span></div>}
       </div>
       <div className="min-w-0 flex-1"><p className="text-sm font-semibold">Mi Biblia</p></div>
-      <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => input.current?.click()} disabled={uploading || itemQuery.isLoading}><ImagePlus className="h-4 w-4"/><span className="ml-1">{uploading ? "Subiendo…" : "Cambiar"}</span></Button>
+      <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 px-2 text-xs" onClick={() => input.current?.click()} disabled={uploading || itemQuery.isLoading}><ImagePlus className="h-4 w-4"/><span className="ml-1">{uploading ? "Subiendo…" : "Cambiar foto"}</span></Button>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif" className="sr-only" onChange={upload}/>
     </div>
   );
