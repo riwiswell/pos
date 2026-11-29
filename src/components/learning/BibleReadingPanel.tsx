@@ -267,7 +267,22 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const partialDays = progressRows.filter((row) => Number(row.first_done) + Number(row.second_done) + Number(row.third_done) > 0 && !(row.first_done && row.second_done && row.third_done)).length;
   const percent = biblePlanProgress(completedDays);
   const currentDayNumber = activeCycle?.mode === "annual_plan" ? dayNumberForDate(activeCycle.start_date, todayISO()) : 0;
-  const currentPlanMonth = BIBLE_READING_PLAN[Math.max(0, Math.min(364, currentDayNumber - 1))]?.monthIndex ?? 0;
+  // Calendar groups follow the real start date of this cycle, not the plan's original January–December labels.
+  const cycleCalendarMonths = useMemo(() => {
+    if (!activeCycle) return [] as { name: string; days: { dayNumber: number; dayOfMonth: number; references: readonly [string,string,string] }[] }[];
+    const buckets = new Map<string, { name: string; days: { dayNumber: number; dayOfMonth: number; references: readonly [string,string,string] }[] }>();
+    for (const planDay of BIBLE_READING_PLAN) {
+      const date = addDaysISO(activeCycle.start_date, planDay.dayNumber - 1);
+      const d = new Date(date + "T12:00:00");
+      const key = date.slice(0,7);
+      const name = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric" }).format(d);
+      const bucket = buckets.get(key) ?? { name, days: [] };
+      bucket.days.push({ dayNumber: planDay.dayNumber, dayOfMonth: d.getDate(), references: planDay.references });
+      buckets.set(key, bucket);
+    }
+    return [...buckets.values()];
+  }, [activeCycle?.id, activeCycle?.start_date]);
+  const currentPlanMonth = cycleCalendarMonths.findIndex((item) => item.days.some((day) => day.dayNumber === currentDayNumber));
 
   useEffect(() => {
     if (activeCycle?.mode === "annual_plan") setSelectedMonth(currentPlanMonth);
@@ -305,7 +320,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const todayPlanDay = activeCycle?.mode === "annual_plan" && currentDayNumber >= 1 && currentDayNumber <= 365
     ? BIBLE_READING_PLAN[currentDayNumber - 1]
     : undefined;
-  const month = BIBLE_PLAN_MONTHS[selectedMonth];
+  const month = cycleCalendarMonths[selectedMonth];
   const monthProgress = month?.days.filter((day) => {
     const row = progressByDay.get(day.dayNumber);
     return row?.first_done && row?.second_done && row?.third_done;
@@ -372,7 +387,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       {todayPlanDay && <div className="rounded-2xl border border-primary/30 bg-background/80 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Lecturas de hoy · Día {todayPlanDay.dayNumber}</p><p className="text-xs text-muted-foreground">{displayDate(addDaysISO(activeCycle.start_date, currentDayNumber - 1))}</p></div><span className="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">Hoy</span></div><p className="mt-2 text-sm">{todayPlanDay.references.join(" · ")}</p></div>}
       <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-primary"/><h4 className="text-sm font-semibold">Plan completo</h4></div><span className="text-xs text-muted-foreground">{monthProgress}/{month?.days.length ?? 0} días del mes completos</span></div>
       <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-12">
-        {BIBLE_PLAN_MONTHS.map((item, index) => <button key={item.name} type="button" onClick={() => setSelectedMonth(index)} className={"rounded-lg border px-1.5 py-2 text-xs transition " + (index === selectedMonth ? "border-primary bg-primary/10 font-semibold text-primary" : "bg-background/70 text-muted-foreground hover:bg-accent")}>{item.name.slice(0,3)}</button>)}
+        {cycleCalendarMonths.map((item, index) => <button key={item.name + index} type="button" onClick={() => setSelectedMonth(index)} className={"rounded-lg border px-1.5 py-2 text-xs transition " + (index === selectedMonth ? "border-primary bg-primary/10 font-semibold text-primary" : "bg-background/70 text-muted-foreground hover:bg-accent")}>{item.name}</button>)}
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
         {[
@@ -392,7 +407,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
                 <article ref={day.dayNumber === currentDayNumber ? todayCardRef : undefined} key={day.dayNumber} aria-current={day.dayNumber === currentDayNumber ? "date" : undefined} className={"min-w-0 rounded-xl border p-3 " + (day.dayNumber === currentDayNumber ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20" : "bg-background/65")}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold">Día {day.dayNumber} · {day.dayOfMonth} de {month?.name.slice(0, 3).toLowerCase()}</p>
+                      <p className="text-sm font-semibold">Día {day.dayNumber} · {day.dayOfMonth} de {month?.name}</p>
                       <p className="text-[11px] text-muted-foreground">{day.dayOfMonth} de {month?.name}</p>
                     </div>
                     <span className={"shrink-0 rounded-full px-2 py-1 text-[11px] font-medium " + (completed ? "bg-emerald-500/10 text-emerald-600" : completedCount ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
