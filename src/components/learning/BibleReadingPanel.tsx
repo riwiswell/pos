@@ -1,18 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarDays, CheckCircle2, ChevronDown, Clock3, ImagePlus, Sparkles } from "lucide-react";
+import { BookOpen, CheckCircle2, Clock3, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { addDaysISO, todayISO } from "@/lib/date";
 import { BIBLE_READING_PLAN, bibleChapterProgress, biblePlanProgress } from "@/domain/bible-reading-plan";
 import { usePrivatePhotos } from "@/hooks/use-private-photos";
-import { privateMediaService } from "@/services/private-media.service";
 
 const db = supabase as any;
 type Cycle = {
@@ -51,9 +50,6 @@ function message(error: unknown) {
 
 
 function BibleCover({ learningItemId }: { learningItemId: string }) {
-  const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
   const itemQuery = useQuery({
     queryKey: ["bible-learning-item", learningItemId],
     queryFn: async () => {
@@ -67,39 +63,12 @@ function BibleCover({ learningItemId }: { learningItemId: string }) {
   const coverPath = itemQuery.data?.cover_path ?? null;
   const photoQuery = usePrivatePhotos(coverPath ? [coverPath] : [], Boolean(coverPath));
   const photoUrl = photoQuery.data?.find((photo) => photo.path === coverPath)?.url;
-
-  const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const element = event.currentTarget;
-    const file = element.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const nextPath = await privateMediaService.uploadPhoto(file);
-      const { error } = await db.from("learning_items").update({ cover_path: nextPath }).eq("id", learningItemId);
-      if (error) {
-        await privateMediaService.removePhoto(nextPath).catch(() => undefined);
-        throw error;
-      }
-      if (coverPath && coverPath !== nextPath) await privateMediaService.removePhoto(coverPath).catch(() => undefined);
-      await queryClient.invalidateQueries({ queryKey: ["bible-learning-item", learningItemId] });
-      await queryClient.invalidateQueries({ queryKey: ["lg", "learning_items"] });
-      toast.success("Portada de la Biblia actualizada.");
-    } catch (error) {
-      toast.error(message(error));
-    } finally {
-      setUploading(false);
-      element.value = "";
-    }
-  };
-
   return (
-    <div className="flex items-center gap-2 rounded-xl border bg-background/70 p-2">
+    <div className="flex items-center gap-3 rounded-xl border bg-background/70 p-2">
       <div className="h-32 w-24 shrink-0 overflow-hidden rounded-lg border bg-gradient-to-br from-indigo-950 via-blue-900 to-slate-950">
         {photoUrl ? <img src={photoUrl} alt="Portada de la Biblia" className="h-full w-full object-cover"/> : <div className="flex h-full flex-col items-center justify-center gap-1 p-1 text-center text-white"><BookOpen className="h-5 w-5"/><span className="text-[9px] font-semibold">LA BIBLIA</span></div>}
       </div>
-      <div className="min-w-0 flex-1"><p className="text-sm font-semibold">Mi Biblia</p></div>
-      <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 px-2 text-xs" onClick={() => input.current?.click()} disabled={uploading || itemQuery.isLoading}><ImagePlus className="h-4 w-4"/><span className="ml-1">{uploading ? "Subiendo…" : "Cambiar foto"}</span></Button>
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif" className="sr-only" onChange={upload}/>
+      <div className="min-w-0"><p className="text-sm font-semibold">Mi Biblia</p></div>
     </div>
   );
 }
@@ -107,7 +76,6 @@ function BibleCover({ learningItemId }: { learningItemId: string }) {
 export function BibleReadingPanel({ learningItemId }: { learningItemId: string }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [selectedMonth, setSelectedMonth] = useState(0);
   const [passage, setPassage] = useState("");
   const [readingDate, setReadingDate] = useState(todayISO());
   const [note, setNote] = useState("");
@@ -183,7 +151,6 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       return data as Cycle;
     },
     onSuccess: (cycle) => {
-      setSelectedMonth(0);
       void queryClient.invalidateQueries({ queryKey: ["bible-reading-cycles", learningItemId] });
       toast.success(cycle.mode === "annual_plan" ? "Plan anual activado. ¡Vamos día a día!" : "Lectura libre activada.");
     },
@@ -267,27 +234,6 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const partialDays = progressRows.filter((row) => Number(row.first_done) + Number(row.second_done) + Number(row.third_done) > 0 && !(row.first_done && row.second_done && row.third_done)).length;
   const percent = biblePlanProgress(completedDays);
   const currentDayNumber = activeCycle?.mode === "annual_plan" ? dayNumberForDate(activeCycle.start_date, todayISO()) : 0;
-  // Calendar groups follow the real start date of this cycle, not the plan's original January–December labels.
-  const cycleCalendarMonths = useMemo(() => {
-    if (!activeCycle) return [] as { name: string; days: { dayNumber: number; dayOfMonth: number; references: readonly [string,string,string] }[] }[];
-    const buckets = new Map<string, { name: string; days: { dayNumber: number; dayOfMonth: number; references: readonly [string,string,string] }[] }>();
-    for (const planDay of BIBLE_READING_PLAN) {
-      const date = addDaysISO(activeCycle.start_date, planDay.dayNumber - 1);
-      const d = new Date(date + "T12:00:00");
-      const key = date.slice(0,7);
-      const name = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric" }).format(d);
-      const bucket = buckets.get(key) ?? { name, days: [] };
-      bucket.days.push({ dayNumber: planDay.dayNumber, dayOfMonth: d.getDate(), references: planDay.references });
-      buckets.set(key, bucket);
-    }
-    return [...buckets.values()];
-  }, [activeCycle?.id, activeCycle?.start_date]);
-  const currentPlanMonth = cycleCalendarMonths.findIndex((item) => item.days.some((day) => day.dayNumber === currentDayNumber));
-
-  useEffect(() => {
-    if (activeCycle?.mode === "annual_plan") setSelectedMonth(currentPlanMonth);
-  }, [activeCycle?.id, currentPlanMonth]);
-
   useEffect(() => {
     if (activeCycle?.mode === "annual_plan" && completedDays === 365 && activeCycle.status === "active" && !finishCycle.isPending) {
       finishCycle.mutate();
@@ -298,33 +244,19 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
     if (activeCycle?.mode !== "annual_plan") return;
     if (currentDayNumber < 1 || currentDayNumber > 365) return;
     if (autoScrolledCycleId.current === activeCycle.id) return;
-
-    // Move to the month containing today's plan day before looking for its card.
-    // This keeps the scroll from being lost when the plan opens on a different month.
-    if (selectedMonth !== currentPlanMonth) {
-      setSelectedMonth(currentPlanMonth);
-      return;
-    }
-
     const frame = window.requestAnimationFrame(() => {
       const todayCard = todayCardRef.current;
       if (!todayCard) return;
-
       todayCard.scrollIntoView({ behavior: "smooth", block: "center" });
-      // Record success only after the actual target was found and scrolled into view.
       autoScrolledCycleId.current = activeCycle.id;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeCycle?.id, activeCycle?.mode, currentDayNumber, currentPlanMonth, selectedMonth]);
+  }, [activeCycle?.id, activeCycle?.mode, currentDayNumber]);
 
   const todayPlanDay = activeCycle?.mode === "annual_plan" && currentDayNumber >= 1 && currentDayNumber <= 365
     ? BIBLE_READING_PLAN[currentDayNumber - 1]
     : undefined;
-  const month = cycleCalendarMonths[selectedMonth];
-  const monthProgress = month?.days.filter((day) => {
-    const row = progressByDay.get(day.dayNumber);
-    return row?.first_done && row?.second_done && row?.third_done;
-  }).length ?? 0;
+
 
   if (cyclesQuery.isLoading || preferenceQuery.isLoading) return <div className="rounded-xl border p-3 text-sm text-muted-foreground">Cargando tu modo de lectura bíblica…</div>;
   if (cyclesQuery.isError || preferenceQuery.isError) return <div className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{message(cyclesQuery.error ?? preferenceQuery.error)}</div>;
@@ -385,53 +317,32 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       <div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all" style={{ width: percent + "%" }}/></div>
       <div className="grid grid-cols-3 gap-2"><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{completedDays}</p><p className="text-[10px] text-muted-foreground">Días completos</p></div><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{partialDays}</p><p className="text-[10px] text-muted-foreground">Días empezados</p></div><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{365 - completedDays}</p><p className="text-[10px] text-muted-foreground">Días por completar</p></div></div>
       {todayPlanDay && <div className="rounded-2xl border border-primary/30 bg-background/80 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Lecturas de hoy · Día {todayPlanDay.dayNumber}</p><p className="text-xs text-muted-foreground">{displayDate(addDaysISO(activeCycle.start_date, currentDayNumber - 1))}</p></div><span className="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">Hoy</span></div><p className="mt-2 text-sm">{todayPlanDay.references.join(" · ")}</p></div>}
-      <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-primary"/><h4 className="text-sm font-semibold">Plan completo</h4></div><span className="text-xs text-muted-foreground">{monthProgress}/{month?.days.length ?? 0} días del mes completos</span></div>
-      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-12">
-        {cycleCalendarMonths.map((item, index) => <button key={item.name + index} type="button" onClick={() => setSelectedMonth(index)} className={"rounded-lg border px-1.5 py-2 text-xs transition " + (index === selectedMonth ? "border-primary bg-primary/10 font-semibold text-primary" : "bg-background/70 text-muted-foreground hover:bg-accent")}>{item.name}</button>)}
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        {[
-          (month?.days ?? []).filter((day) => day.dayOfMonth <= 15),
-          (month?.days ?? []).filter((day) => day.dayOfMonth >= 16),
-        ].map((columnDays, columnIndex) => (
-          <div key={columnIndex} className="min-w-0 space-y-2">
-            <p className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {columnIndex === 0 ? "Días 1–15" : "Días 16–31"}
-            </p>
-            {columnDays.map((day) => {
-              const row = progressByDay.get(day.dayNumber);
-              const flags = [Boolean(row?.first_done), Boolean(row?.second_done), Boolean(row?.third_done)];
-              const completedCount = flags.filter(Boolean).length;
-              const completed = completedCount === 3;
-              return (
-                <article ref={day.dayNumber === currentDayNumber ? todayCardRef : undefined} key={day.dayNumber} aria-current={day.dayNumber === currentDayNumber ? "date" : undefined} className={"min-w-0 rounded-xl border p-3 " + (day.dayNumber === currentDayNumber ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20" : "bg-background/65")}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold">Día {day.dayNumber} · {day.dayOfMonth} de {month?.name}</p>
-                      <p className="text-[11px] text-muted-foreground">{day.dayOfMonth} de {month?.name}</p>
-                    </div>
-                    <span className={"shrink-0 rounded-full px-2 py-1 text-[11px] font-medium " + (completed ? "bg-emerald-500/10 text-emerald-600" : completedCount ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
-                      {completed ? "Completo" : completedCount + "/3 lecturas"}
-                    </span>
-                  </div>
-                  <div className="mt-2 space-y-1.5">
-                    {day.references.map((reference, index) => {
-                      const field = (["first_done","second_done","third_done"] as const)[index]!;
-                      return (
-                        <label key={field} className={"flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm leading-snug transition " + (flags[index] ? "bg-primary/5 text-muted-foreground" : "bg-muted/45 hover:bg-muted/70")}>
-                          <Checkbox className="mt-0.5 shrink-0" checked={flags[index]} disabled={saveDay.isPending} onCheckedChange={(checked) => saveDay.mutate({ day: day.dayNumber, field, checked: Boolean(checked) })}/>
-                          <span className={"min-w-0 break-words " + (flags[index] ? "line-through" : "font-medium")}>{reference}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-      <p className="flex items-start gap-2 text-[11px] text-muted-foreground"><Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0"/>No se pierde el avance si te atrasas: puedes marcar cualquier día y continuar a tu ritmo. El porcentaje cuenta días con las tres lecturas completas, no casillas sueltas.</p>
+      {todayPlanDay && (() => {
+        const row = progressByDay.get(todayPlanDay.dayNumber);
+        const flags = [Boolean(row?.first_done), Boolean(row?.second_done), Boolean(row?.third_done)];
+        const completedCount = flags.filter(Boolean).length;
+        const completed = completedCount === 3;
+        return (
+          <article ref={todayCardRef} aria-current="date" className="rounded-xl border border-primary/50 bg-background/80 p-3 ring-1 ring-primary/20">
+            <div className="flex items-center justify-between gap-2">
+              <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Lecturas de hoy · Día {todayPlanDay.dayNumber}</p><p className="text-xs text-muted-foreground">{displayDate(todayISO())}</p></div>
+              <span className="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">{completed ? "Completo" : completedCount + "/3 lecturas"}</span>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {todayPlanDay.references.map((reference, index) => {
+                const field = (["first_done","second_done","third_done"] as const)[index]!;
+                return (
+                  <label key={field} className={"flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm leading-snug transition " + (flags[index] ? "bg-primary/5 text-muted-foreground" : "bg-muted/45 hover:bg-muted/70")}>
+                    <Checkbox className="mt-0.5 shrink-0" checked={flags[index]} disabled={saveDay.isPending} onCheckedChange={(checked) => saveDay.mutate({ day: todayPlanDay.dayNumber, field, checked: Boolean(checked) })}/>
+                    <span className={flags[index] ? "line-through" : "font-medium"}>{reference}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </article>
+        );
+      })()}
+      <p className="flex items-start gap-2 text-[11px] text-muted-foreground"><Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0"/>Tu avance se guarda al completar las tres lecturas del día.</p>
       {latestCycle?.status === "completed" && <Button onClick={() => createCycle.mutate("annual_plan")} disabled={createCycle.isPending}><Sparkles className="mr-1 h-4 w-4"/>Comenzar otro año</Button>}
     </section>
   );
