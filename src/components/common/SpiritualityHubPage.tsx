@@ -88,7 +88,7 @@ export function SpiritualityHubPage() {
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Church className="h-5 w-5" /></div>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold">Espiritualidad</h1>
-          <p className="text-sm text-muted-foreground">A tu ritmo, sin rachas ni presiones.</p>
+          <p className="text-sm text-muted-foreground">Un espacio para acompañar tu vida espiritual y guardar lo que quieras recordar.</p>
         </div>
       </header>
 
@@ -166,7 +166,7 @@ export function SpiritualityHubPage() {
         </>}
       </section>
 
-      <p className="flex items-start gap-2 text-xs text-muted-foreground"><Sparkles className="mt-0.5 h-4 w-4 shrink-0" /> Sin rachas ni penalizaciones. Tu historial sigue guardado.</p>
+      <p className="flex items-start gap-2 text-xs text-muted-foreground"><Sparkles className="mt-0.5 h-4 w-4 shrink-0" /> Tus registros son personales: puedes volver a ellos cuando lo necesites.</p>
     </main>
   );
 }
