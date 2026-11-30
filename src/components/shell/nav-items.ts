@@ -27,7 +27,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/vida", label: "Vida", icon: ListTodo, key: "vida", helpKey: "life" },
   { to: "/aprendizaje", label: "Aprendizaje", icon: Languages, key: "aprendizaje", helpKey: "learning" },
   { to: "/ocio", label: "Ocio", icon: Gamepad2, key: "ocio", helpKey: "learning" },
-  { to: "/videojuegos", label: "Videojuegos", icon: Gamepad2, key: "videojuegos", helpKey: "learning" },
   { to: "/relaciones", label: "Relaciones", icon: HeartHandshake, key: "relaciones", helpKey: "relationships" },
   { to: "/espiritualidad", label: "Espiritualidad", icon: Church, key: "espiritualidad", helpKey: "spirituality" },
   { to: "/gamificacion", label: "Gamificación", icon: Trophy, key: "gamificacion", helpKey: "gamification" },
@@ -81,6 +80,6 @@ export const DESKTOP_NAV_GROUPS: NavGroup[] = [
     key: "ocio",
     label: "Ocio",
     icon: Gamepad2,
-    items: [nav("ocio"), nav("videojuegos")],
+    items: [nav("ocio")],
   },
 ];
