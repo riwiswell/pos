@@ -159,7 +159,7 @@ function LearningPage(){
   const{data:profile}=useProfile();
   const booksHidden=profile?.hidden_features?.["learning.books"]===true;
   const current=booksHidden&&tab==="books"?"languages":tab;
-  const tabsClass=booksHidden?"grid-cols-4":"grid-cols-5";
+  const tabsClass=booksHidden?"grid-cols-5":"grid-cols-6";
   return <div className="space-y-5 pb-24">
     <GlobalDateHeader/>
     <div className="learning-page-heading">
@@ -169,11 +169,12 @@ function LearningPage(){
     <div className={"learning-page-tabs grid "+tabsClass+" gap-1 rounded-xl border bg-muted/30 p-1"}>
       {!booksHidden&&<button type="button" onClick={()=>setTab("books")} aria-pressed={current==="books"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="books"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Libros</button>}
       <button type="button" onClick={()=>setTab("movies")} aria-pressed={current==="movies"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="movies"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Películas</button>
+      <button type="button" onClick={()=>setTab("series")} aria-pressed={current==="series"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="series"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Series</button>
       <button type="button" onClick={()=>setTab("languages")} aria-pressed={current==="languages"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="languages"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Idiomas</button>
       <button type="button" onClick={()=>setTab("chess")} aria-pressed={current==="chess"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="chess"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>♟ Ajedrez</button>
       <button type="button" onClick={()=>setTab("other")} aria-pressed={current==="other"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="other"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Otros</button>
     </div>
-    {current==="books"?<Books/>:current==="movies"?<MoviesLibrary/>:current==="languages"?<Languages/>:current==="chess"?<ChessDashboard/>:<OtherLearning mode="resources"/>}
+    {current==="books"?<Books/>:current==="movies"?<MoviesLibrary initialKind="movie"/>:current==="series"?<MoviesLibrary initialKind="series"/>:current==="languages"?<Languages/>:current==="chess"?<ChessDashboard/>:<OtherLearning mode="resources"/>}
   </div>;
 }
 export function VideoGamesLibrary(){return <OtherLearning mode="games"/>;}
@@ -199,7 +200,8 @@ function Books(){
   const[publicationYear,setPublicationYear]=useState("");
   const[pages,setPages]=useState("");
   const[targetPages,setTargetPages]=useState("");
-  const books=sortLearningItems((q.data||[]).filter((x:any)=>x.kind==="book"),sessions.data||[],sort);
+  const books=sortLearningItems((q.data||[]).filter((x:any)=>x.kind==="book"&&!isBibleBook(String(x.title||""))),sessions.data||[],sort);
+  const bibleAlreadyExists=(q.data||[]).some((x:any)=>x.kind==="book"&&isBibleBook(String(x.title||"")));
   const deleteBook=async(book:any)=>{
     if(book.cover_path&&!isRemoteLearningCoverPath(String(book.cover_path)))await privateMediaService.removePhoto(String(book.cover_path)).catch(()=>undefined);
     await m.remove.mutateAsync(book.id);
@@ -245,11 +247,11 @@ function Books(){
         <Input type="number" min="0" max="3000" placeholder="Año" value={publicationYear} onChange={e=>setPublicationYear(e.target.value)}/>
         <Input type="number" min="1" placeholder="Páginas reales" value={pages} onChange={e=>setPages(e.target.value)}/>
         <Input type="number" min="1" placeholder="Meta páginas" value={targetPages} onChange={e=>setTargetPages(e.target.value)}/>
-        <Button disabled={!title.trim()||m.create.isPending||(isBibleBook(title)&&books.some((book:any)=>isBibleBook(book.title)))} onClick={()=>void addBook()}>
+        <Button disabled={!title.trim()||m.create.isPending||(isBibleBook(title)&&bibleAlreadyExists)} onClick={()=>void addBook()}>
           <Plus className="mr-1 h-4 w-4"/>Agregar
         </Button>
       </div>
-      {isBibleBook(title)&&books.some((book:any)=>isBibleBook(book.title))&&<p className="mt-2 text-xs text-muted-foreground">La Biblia ya está en tu biblioteca.</p>}
+      {isBibleBook(title)&&bibleAlreadyExists&&<p className="mt-2 text-xs text-muted-foreground">La Biblia ya está en Espiritualidad.</p>}
     </div>}
     {books.length===0&&!q.isError&&<div className="glass max-w-xl rounded-2xl p-4 text-sm text-muted-foreground">Tu biblioteca está vacía. Agrega un libro para registrar tu avance.</div>}
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -610,6 +612,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   useEffect(()=>setLegacyTotalInput(minutesToHoursInput(totalPlayedMinutes)),[totalPlayedMinutes]);
   const isChess=item.kind==="chess";
   const isGame=item.kind==="video_game"||item.kind==="game";
+  const isFinished=isGame&&(hasCompletionReward||item.status==="completed"||Number(item.progress)>=100);
   const saveLegacyTotal=async()=>{
     const value=hoursInputToMinutes(legacyTotalInput);
     if(value===null||value>1000000){toast.error("Escribe un tiempo válido en horas (por ejemplo, 10,1).");return;}
@@ -708,24 +711,21 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif" className="sr-only" onChange={upload}/>
     </div>
     <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
-      <div className="min-w-0"><h3 className="line-clamp-2 text-sm font-semibold">{item.title}</h3><p className="text-xs text-muted-foreground">{kindLabel(item.kind)}</p>{(item.kind==="video_game"||item.kind==="game")&&(item.platform||item.genre)&&<p className="mt-1 text-[11px] font-medium text-primary">{[item.platform,item.genre].filter(Boolean).join(" · ")}</p>}{item.goal_description&&<p className="mt-1 text-xs text-primary">Meta: {item.goal_description}{item.goal_date?" · "+item.goal_date:""}</p>}{(item.kind==="video_game"||item.kind==="game"||isChess)&&<div className="mt-2 space-y-2">
+      <div className="min-w-0"><h3 className="line-clamp-2 text-sm font-semibold">{item.title}</h3><p className="text-xs text-muted-foreground">{kindLabel(item.kind)}</p>{(item.kind==="video_game"||item.kind==="game")&&(item.platform||item.genre)&&<p className="mt-1 text-[11px] font-medium text-primary">{[item.platform,item.genre].filter(Boolean).join(" · ")}</p>}{isFinished&&<p className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">🏆 Juego terminado{hasCompletionReward?" · +20 XP registrados":""}</p>}{!isGame&&item.goal_description&&<p className="mt-1 text-xs text-primary">Meta: {item.goal_description}{item.goal_date?" · "+item.goal_date:""}</p>}{(item.kind==="video_game"||item.kind==="game"||isChess)&&<div className="mt-2 space-y-2">
         {(isGame||Number(item.progress)>0)&&<>
           <div className="flex items-center justify-between text-[11px]"><span className="font-medium text-muted-foreground">Progreso de la historia</span><span className="font-semibold tabular-nums">{Math.min(100,Math.max(0,Number(item.progress)||0)).toLocaleString("es-CO",{maximumFractionDigits:1})}%</span></div>
-          <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:Math.min(100,Math.max(0,Number(item.progress)||0))+"%"}}/></div><p className="text-[10px] text-muted-foreground">{Number(item.progress)>=100?"Completado":Number(item.progress)>0?"En curso":"Pendiente de iniciar"}</p>
+          <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:Math.min(100,Math.max(0,Number(item.progress)||0))+"%"}}/></div>
         </>}
         <div className="rounded-xl border border-border/60 bg-muted/25 px-2.5 py-2">
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="font-medium text-muted-foreground">{isChess?"Tiempo de ajedrez":isGame?"Tiempo acumulado":"Tiempo jugado"}</span>
             <span className="font-semibold tabular-nums">{totalPlayedMinutes>0?(totalPlayedMinutes>=60?Math.floor(totalPlayedMinutes/60)+" h"+(totalPlayedMinutes%60?" "+(totalPlayedMinutes%60)+" min":""):totalPlayedMinutes+" min"):"Sin sesiones"}</span>
           </div>
-          {minutesPlayed>0&&Number(item.progress)<=0&&<>
-            <div className="mt-2 flex gap-1" aria-label={sessionCount+" sesiones de juego registradas"}>
-              {Array.from({length:Math.min(8,sessionCount)},(_,index)=><span key={index} className="h-1.5 flex-1 rounded-full bg-primary/70"/>)}
-            </div>
-            <p className="mt-1 text-[10px] text-muted-foreground">Actividad registrada · {sessionCount} {sessionCount===1?"sesión":"sesiones"}; la historia aún no tiene porcentaje.</p>
-          </>}
-          {Number(item.progress)>0&&minutesPlayed===0&&<p className="mt-1 text-[10px] text-muted-foreground">Porcentaje de historia registrado; todavía no hay tiempo de juego anotado.</p>}
+
         </div>
+        {(isGame||isChess)&&<details className="rounded-lg border border-border/50 p-2">
+          <summary className="cursor-pointer text-xs font-medium">{isGame?"Registrar o editar sesiones":"Ver sesiones de práctica"}</summary>
+          <div className="mt-2 space-y-2">
         {isGame&&sessionCount===0&&<div className="space-y-2 rounded-lg border border-border/50 p-2">
           {editingLegacyTotal
             ? <div className="space-y-2">
@@ -800,10 +800,17 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           <Button size="sm" disabled={savingSession} onClick={()=>void saveRecordedSession()}>{savingSession?"Guardando…":"Guardar"}</Button>
           <Button size="sm" variant="ghost" disabled={savingSession} onClick={()=>setRecording(false)}>Cancelar</Button>
         </div>:<Button size="sm" variant="outline" className="w-full" onClick={()=>{setSessionDate(todayISO());setSessionSource("chess.com");setSessionProgress(String(item.progress??0));setRecording(true)}}><Clock className="mr-1 h-3.5 w-3.5"/>{isChess?"Registrar tiempo de ajedrez":isGame?"Registrar sesión y avance":"Registrar tiempo jugado"}</Button>}
-      </div>}{isGame&&<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          {hasCompletionReward?<span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">🏆 Juego terminado · +20 XP registrados</span>:<Button size="sm" variant="outline" disabled={savingGameCompletion} onClick={async()=>{if(!window.confirm("¿Confirmas que terminaste \""+item.title+"\"?"))return;setSavingGameCompletion(true);try{await onCompleteGame();toast.success("¡Videojuego terminado! +20 XP y trofeo desbloqueado.");}catch(error){toast.error(error instanceof Error?error.message:"No se pudo registrar el final del juego.");}finally{setSavingGameCompletion(false);}}}>{savingGameCompletion?"Guardando…":"🏆 Terminé este videojuego · +20 XP"}</Button>}
-        </div>}{item.notes&&<p className="mt-1 line-clamp-3 text-xs text-muted-foreground">{plainTextFromRichValue(item.notes)}</p>}</div>
-      <div className="flex flex-wrap gap-1">{isGame&&!photoUrl&&<Button size="sm" variant="outline" disabled={findingCover} onClick={()=>void findGameCover()}><Search className="mr-1 h-3.5 w-3.5"/>{findingCover?"Buscando…":"Buscar carátula"}</Button>}<Button size="sm" variant="outline" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5"/>Editar</Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={"Eliminar "+item.title} onClick={()=>void onDelete()}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>
+      </div></details>}</div>}{item.notes&&<p className="mt-1 line-clamp-3 text-xs text-muted-foreground">{plainTextFromRichValue(item.notes)}</p>}
+      <details className="rounded-lg border border-border/50 p-2">
+        <summary className="cursor-pointer text-xs font-medium">Editar ficha y acciones</summary>
+        <div className="mt-2 flex flex-wrap gap-1">
+          {isGame&&!photoUrl&&<Button size="sm" variant="outline" disabled={findingCover} onClick={()=>void findGameCover()}><Search className="mr-1 h-3.5 w-3.5"/>{findingCover?"Buscando…":"Buscar carátula"}</Button>}
+          {isGame&&!isFinished&&<Button size="sm" variant="outline" disabled={savingGameCompletion} onClick={async()=>{if(!window.confirm("¿Confirmas que terminaste \""+item.title+"\"?"))return;setSavingGameCompletion(true);try{await onCompleteGame();toast.success("¡Videojuego terminado! +20 XP y trofeo desbloqueado.");}catch(error){toast.error(error instanceof Error?error.message:"No se pudo registrar el final del juego.");}finally{setSavingGameCompletion(false);}}}>{savingGameCompletion?"Guardando…":"🏆 Terminé este videojuego · +20 XP"}</Button>}
+          <Button size="sm" variant="outline" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5"/>Editar</Button>
+          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={"Eliminar "+item.title} onClick={()=>void onDelete()}><Trash2 className="h-4 w-4 text-destructive"/></Button>
+        </div>
+      </details>
+    </div>
     </div>
   </article>;
 }
@@ -828,7 +835,7 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
   const[genre,setGenre]=useState("");
   const[filter,setFilter]=useState("all");
   const isGameItem=(item:any)=>item.kind==="video_game"||item.kind==="game";
-  const allItems=(q.data||[]).filter((item:any)=>item.kind!=="book"&&item.kind!=="language");
+  const allItems=(q.data||[]).filter((item:any)=>!["book","language","movie","series"].includes(item.kind));
   const items=allItems.filter((item:any)=>isGames?isGameItem(item):!isGameItem(item)&&item.kind!=="chess"&&!/ajedrez/i.test(String(item.title||"")));
   const visibleItems=sortLearningItems(isGames?items:items.filter((item:any)=>filter==="all"||item.kind===filter),sessions.data||[],sort);
   const resetForm=()=>{setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setEditingId(null);setAdding(false);};
