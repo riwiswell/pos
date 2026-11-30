@@ -26,8 +26,26 @@ function Connections(){
  const links=useLGList("life_links");
  const mutations=useLGMutations("life_links");
  const allLinks=links.data??[];
- const manualLinks=allLinks.filter((link:any)=>link.metadata?.origin==="vida.connections");
- const automaticLinks=allLinks.filter((link:any)=>link.metadata?.origin!=="vida.connections");
+ const isAutomaticLink=(link:any)=>{
+  const signature=`${link.from_type}:${link.to_type}:${link.relation}`;
+  return [
+   "routine_log:routine:logs_routine",
+   "work_session:work_item:worked_on",
+   "learning_session:learning_item:studied_item",
+   "learning_note:learning_item:belongs_to",
+   "relationship_interaction:relationship:interaction_with",
+   "checklist_item:checklist:belongs_to",
+   "menstrual_record:menstrual_profile:belongs_to",
+   "work_item:work_item:subtask_of",
+   "journal_entry:work_item:became_project",
+   "life_goal:life_goal:subgoal_of",
+   "learning_session:relationship:watched_movie_with",
+   "learning_session:relationship:watched_series_with",
+  ].includes(signature);
+ };
+ // Preserve manual links created before the origin metadata was introduced.
+ const manualLinks=allLinks.filter((link:any)=>link.metadata?.origin==="vida.connections"||!isAutomaticLink(link));
+ const automaticLinks=allLinks.filter((link:any)=>link.metadata?.origin!=="vida.connections"&&isAutomaticLink(link));
  const [fromType,setFromType]=useState("life_goal");
  const [fromId,setFromId]=useState("");
  const [toType,setToType]=useState("work_item");
