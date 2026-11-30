@@ -44,7 +44,6 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
   const [releaseYear, setReleaseYear] = useState("");
   const [watchDate, setWatchDate] = useState(date);
   const [companionId, setCompanionId] = useState("alone");
-  const [episodeDetail, setEpisodeDetail] = useState("");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const createCoverInput = useRef<HTMLInputElement>(null);
   const [posterCandidate, setPosterCandidate] = useState("");
@@ -55,7 +54,7 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
     (items.data ?? [])
       .filter((item: any) => item.kind === initialKind)
       .sort((a: any, b: any) => String(b.updated_at ?? b.created_at ?? "").localeCompare(String(a.updated_at ?? a.created_at ?? ""))),
-    [items.data],
+    [items.data, initialKind],
   );
   const sessionRows = sessions.data ?? [];
   const people = (relationships.data ?? []).filter((person: any) => person?.id && person?.name)
@@ -69,7 +68,6 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
     setReleaseYear("");
     setWatchDate(date);
     setCompanionId("alone");
-    setEpisodeDetail("");
     setCoverFile(null);
     setPosterCandidate("");
     setAdding(false);
@@ -189,7 +187,7 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
         );
         toast.success(`Visualización registrada y relación con ${companion.name} actualizada.`);
       } catch (error) {
-        toast.error("La película sí quedó registrada, pero no se pudo guardar la interacción en Relaciones. Puedes registrarla allí manualmente.");
+        toast.error((isSeries ? "La serie" : "La película") + " sí quedó registrada, pero no se pudo guardar la interacción en Relaciones. Puedes registrarla allí manualmente.");
       }
     } else {
       toast.success(isSeries ? "Episodio registrado a solas." : "Película registrada como vista a solas.");
@@ -237,7 +235,7 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
           </div>
         </div>}
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      {!isSeries && <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1 text-xs text-muted-foreground">¿Cuándo la viste?
           <Input type="date" value={watchDate} max={date} onChange={(event) => setWatchDate(event.target.value)} />
         </label>
@@ -247,16 +245,14 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
             {people.map((person: any) => <option key={person.id} value={person.id}>{person.name}</option>)}
           </select>
         </label>
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" type="button" variant="outline" onClick={() => createCoverInput.current?.click()}>
           <ImagePlus className="mr-1 h-3.5 w-3.5" />{coverFile ? "Cambiar imagen de galería" : "Subir póster desde galería"}
         </Button>
         <input ref={createCoverInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif" className="sr-only" onChange={(event) => { setCoverFile(event.target.files?.[0] ?? null); setPosterCandidate(""); }} />
         {coverFile && <span className="max-w-full truncate text-xs text-muted-foreground">{coverFile.name}</span>}
-        {!isSeries && <Button size="sm" type="button" variant="ghost" disabled={!title.trim() || searchingPoster || Boolean(coverFile)} onClick={() => void searchPoster()}>
-          <Search className="mr-1 h-3.5 w-3.5" />{searchingPoster ? "Buscando…" : "Buscar póster"}
-        </Button>}
+        
         <Button size="sm" className="ml-auto" disabled={!title.trim() || saving || itemMutation.create.isPending} onClick={() => void addMovie()}>
           <Plus className="mr-1 h-4 w-4" />{saving ? "Guardando…" : isSeries ? "Agregar serie" : "Agregar película"}
         </Button>
@@ -392,7 +388,7 @@ function MovieCard({ movie, kind, sessions, people, date, onUpdate, onDelete, on
     }
     await onUpdate({ title: newTitle.trim(), ...(isSeries ? {} : { target_minutes: minutes }), genre: newGenre.trim() || null, publication_year: year });
     setEditing(false);
-    toast.success("Ficha de película actualizada.");
+    toast.success("Ficha de " + (isSeries ? "serie" : "película") + " actualizada.");
   };
 
   const saveWatch = async () => {
@@ -428,7 +424,7 @@ function MovieCard({ movie, kind, sessions, people, date, onUpdate, onDelete, on
             : <div className="flex h-full flex-col items-center justify-between p-2 text-center text-white">
                 <Film className="mt-1 h-6 w-6 opacity-80" />
                 <span className="line-clamp-5 break-words text-[10px] font-semibold leading-tight">{movie.title}</span>
-                <span className="text-[8px] uppercase tracking-[.18em] opacity-65">Películas</span>
+                <span className="text-[8px] uppercase tracking-[.18em] opacity-65">{isSeries ? "Series" : "Películas"}</span>
               </div>}
         </div>
         <button type="button" onClick={() => coverInput.current?.click()} disabled={uploading} aria-label="Cambiar póster" title="Cambiar póster" className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full border bg-background text-foreground shadow transition hover:bg-accent disabled:opacity-50">
@@ -462,7 +458,7 @@ function MovieCard({ movie, kind, sessions, people, date, onUpdate, onDelete, on
     {watching && <div className="space-y-2 border-t bg-muted/20 p-3">
       <p className="text-sm font-semibold">{isSeries ? "Registrar episodio visto" : "Registrar visualización"}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-xs text-muted-foreground">Fecha en que la viste
+        <label className="text-xs text-muted-foreground">{isSeries ? "Fecha en que viste el episodio" : "Fecha en que la viste"}
           <Input className="mt-1" type="date" value={watchDate} max={date} onChange={(event) => setWatchDate(event.target.value)} />
         </label>
         {isSeries && <label className="text-xs text-muted-foreground">Temporada / episodio (opcional)
@@ -479,7 +475,7 @@ function MovieCard({ movie, kind, sessions, people, date, onUpdate, onDelete, on
       <div className="flex flex-wrap justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={() => setWatching(false)}>Cancelar</Button>
         <Button size="sm" disabled={watchSaving} onClick={() => void saveWatch()}>
-          <Save className="mr-1 h-3.5 w-3.5" />Guardar visualización
+          <Save className="mr-1 h-3.5 w-3.5" />{isSeries ? "Guardar episodio" : "Guardar visualización"}
         </Button>
       </div>
     </div>}
@@ -515,7 +511,7 @@ function MovieCard({ movie, kind, sessions, people, date, onUpdate, onDelete, on
       {orderedSessions.slice(0, 4).map((session: any) => (
         <div key={session.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs">
           <span>{session.session_date} · {session.notes?.replace(`${isSeries ? "Serie" : "Película"}: ${movie.title} · `, "") || (isSeries ? "Episodio visto" : "Vista")}</span>
-          <span className="text-muted-foreground">{formatRuntime(session.minutes)}</span>
+          {!isSeries && <span className="text-muted-foreground">{formatRuntime(session.minutes)}</span>}
         </div>
       ))}
       </div>
