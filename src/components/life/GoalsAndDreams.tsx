@@ -664,7 +664,7 @@ export function GoalsPage() {
   );
 }
 
-export function DreamMapPage()export function DreamMapPage() {
+export function DreamMapPage() {
   const q = useLGList("journal_entries", "entry_date");
   const m = useLGMutations("journal_entries");
   const { date } = useGlobalDate();
