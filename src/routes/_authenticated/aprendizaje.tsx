@@ -291,7 +291,8 @@ function BookCard({book,notes,coverPath,hasCompletionReward,onSave,onRecordSessi
   const[newPublicationYear,setNewPublicationYear]=useState(String(book.publication_year||""));
   const[newTotal,setNewTotal]=useState(String(book.total_pages||""));
   const[newTargetPages,setNewTargetPages]=useState(String(book.target_pages||""));
-  const[panel,setPanel]=useState<"progress"|"reading"|"summary"|"notes"|"details"|null>(null);\n  const[actionsExpanded,setActionsExpanded]=useState(false);
+  const[panel,setPanel]=useState<"progress"|"reading"|"summary"|"notes"|"details"|null>(null);
+  const[actionsExpanded,setActionsExpanded]=useState(false);
   const[readingMinutes,setReadingMinutes]=useState("20");
   const[readingSaving,setReadingSaving]=useState(false);
   const[completionSaving,setCompletionSaving]=useState(false);
