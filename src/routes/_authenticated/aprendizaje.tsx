@@ -292,6 +292,7 @@ function BookCard({book,notes,coverPath,hasCompletionReward,onSave,onRecordSessi
   const[newTotal,setNewTotal]=useState(String(book.total_pages||""));
   const[newTargetPages,setNewTargetPages]=useState(String(book.target_pages||""));
   const[panel,setPanel]=useState<"progress"|"reading"|"summary"|"notes"|"details"|null>(null);
+  const[actionsExpanded,setActionsExpanded]=useState(false);
   const[readingMinutes,setReadingMinutes]=useState("20");
   const[readingSaving,setReadingSaving]=useState(false);
   const[completionSaving,setCompletionSaving]=useState(false);
@@ -476,8 +477,12 @@ function BookCard({book,notes,coverPath,hasCompletionReward,onSave,onRecordSessi
           </Button>
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:progress+"%"}}/></div>{total>0&&progress>=100&&<p className="text-[11px] font-medium text-emerald-600">{isBible?"Capítulos registrados completos":"Lectura completada"}</p>}
-        <div className="flex flex-wrap gap-1.5">
-          {isBible?<><Link to="/biblia" search={(previous: Record<string, unknown>) => previous} className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90"><BookOpen className="mr-1 h-3.5 w-3.5"/>Abrir Plan Bíblico</Link></>:<>
+        <div className="space-y-2">
+          <Button size="sm" variant="outline" className="w-full justify-between" onClick={()=>{setActionsExpanded(v=>!v);if(actionsExpanded)setPanel(null);}} aria-expanded={actionsExpanded}>
+            <span>{actionsExpanded?"Ocultar acciones":"Ver acciones de lectura"}</span>{actionsExpanded?<ChevronUp className="h-4 w-4"/>:<ChevronDown className="h-4 w-4"/>}
+          </Button>
+          {actionsExpanded&&<div className="flex flex-wrap gap-1.5">
+{isBible?<><Link to="/biblia" search={(previous: Record<string, unknown>) => previous} className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90"><BookOpen className="mr-1 h-3.5 w-3.5"/>Abrir Plan Bíblico</Link></>:<>
               <Button size="sm" variant={panel==="progress"?"default":"outline"} onClick={()=>setPanel(panel==="progress"?null:"progress")}><Save className="mr-1 h-3.5 w-3.5"/>Páginas</Button>
               <Button size="sm" variant={panel==="reading"?"default":"outline"} onClick={()=>setPanel(panel==="reading"?null:"reading")}><Clock className="mr-1 h-3.5 w-3.5"/>Registrar lectura</Button>
               <Button size="sm" variant={book.status==="completed"?"secondary":"outline"} onClick={()=>void markFinished()} disabled={book.status==="completed"||completionSaving}><Check className="mr-1 h-3.5 w-3.5"/> {book.status==="completed"?"Terminado":"Marcar terminado"}</Button>
@@ -486,6 +491,8 @@ function BookCard({book,notes,coverPath,hasCompletionReward,onSave,onRecordSessi
               <Button size="sm" variant={panel==="notes"?"default":"outline"} onClick={()=>setPanel(panel==="notes"?null:"notes")}><NotebookPen className="mr-1 h-3.5 w-3.5"/>Notas ({mine.length})</Button>
               <Button size="sm" variant={panel==="details"?"default":"outline"} onClick={()=>setPanel(panel==="details"?null:"details")}><Pencil className="mr-1 h-3.5 w-3.5"/>Editar ficha</Button>
             </>}
+        
+          </div>}
         </div>
       </div>
     </div>
