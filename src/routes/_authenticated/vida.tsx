@@ -25,6 +25,9 @@ function Connections(){
  const diary=usePersonalRecentList<any>("journal_entries","entry_date",40);
  const links=useLGList("life_links");
  const mutations=useLGMutations("life_links");
+ const allLinks=links.data??[];
+ const manualLinks=allLinks.filter((link:any)=>link.metadata?.origin==="vida.connections");
+ const automaticLinks=allLinks.filter((link:any)=>link.metadata?.origin!=="vida.connections");
  const [fromType,setFromType]=useState("life_goal");
  const [fromId,setFromId]=useState("");
  const [toType,setToType]=useState("work_item");
@@ -68,7 +71,7 @@ function Connections(){
  return <div className="space-y-4">
   <section className="glass space-y-3 rounded-2xl p-4">
    <div className="flex items-center gap-2"><GitBranch className="h-4 w-4 text-primary"/><h2 className="font-semibold">Conectar áreas de tu vida</h2></div>
-   <p className="text-sm text-muted-foreground">Relaciona registros que forman parte de una misma historia. La información sigue guardada en su módulo original; aquí solo creas el vínculo entre ellos.</p>
+   <p className="text-sm text-muted-foreground">Conecta dos registros que ya existen, por ejemplo una sesión de lectura con una meta. No registra actividades ni actualiza por sí sola el progreso de las metas; solo crea una relación entre esos registros.</p>
    {loading?<p className="text-sm text-muted-foreground">Cargando registros…</p>:failed?<ErrorState message="No se pudieron cargar todos los registros para crear conexiones."/>:
     <div className="grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-end">
      <div className="space-y-2">
@@ -100,14 +103,20 @@ function Connections(){
    }
   </section>
   <section className="glass space-y-3 rounded-2xl p-4">
-   <div className="flex items-center justify-between"><h2 className="font-semibold">Tu red de conexiones</h2><span className="text-xs text-muted-foreground">{(links.data??[]).length} vínculos</span></div>
-   {links.isError?<ErrorState message={links.error instanceof Error?links.error.message:"No se pudieron cargar las conexiones."}/>:!links.data?.length?<p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">Aún no has conectado registros. Cuando relaciones proyectos, metas, libros, rutinas o personas, el grafo irá formando una vista transversal de tu vida.</p>:
-    <div className="space-y-2">{links.data.map((link:any)=><div key={link.id} className="flex items-center gap-3 rounded-xl border p-3">
-     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><GitBranch className="h-4 w-4"/></span>
-     <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{resolve(link.from_type,link.from_id)}</p><p className="text-[11px] text-muted-foreground">{String(link.relation).replaceAll("_"," ")} → {resolve(link.to_type,link.to_id)}</p></div>
-     <Button size="icon" variant="ghost" aria-label="Eliminar conexión" onClick={()=>void mutations.remove.mutateAsync(link.id)}><Trash2 className="h-4 w-4 text-destructive"/></Button>
-    </div>)}</div>
+   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Tus conexiones manuales</h2><span className="text-xs text-muted-foreground">{manualLinks.length} manuales · {automaticLinks.length} automáticas</span></div>
+   {links.isError?<ErrorState message={links.error instanceof Error?links.error.message:"No se pudieron cargar las conexiones."}/>:
+    manualLinks.length===0
+      ? <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">Todavía no has creado conexiones manuales. Los vínculos automáticos los genera POS para relacionar registros que nacen de una misma actividad; no tienes que crearlos ni administrarlos.</p>
+      : <div className="space-y-2">{manualLinks.map((link:any)=><div key={link.id} className="flex items-center gap-3 rounded-xl border p-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><GitBranch className="h-4 w-4"/></span>
+        <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{resolve(link.from_type,link.from_id)}</p><p className="text-[11px] text-muted-foreground">{String(link.relation).replaceAll("_"," ")} → {resolve(link.to_type,link.to_id)}</p></div>
+        <Button size="icon" variant="ghost" aria-label="Eliminar conexión manual" onClick={()=>void mutations.remove.mutateAsync(link.id)}><Trash2 className="h-4 w-4 text-destructive"/></Button>
+      </div>)}</div>
    }
+   {automaticLinks.length>0&&<details className="rounded-xl border p-3">
+     <summary className="cursor-pointer text-sm font-medium">¿Qué son los {automaticLinks.length} vínculos automáticos?</summary>
+     <p className="mt-2 text-xs text-muted-foreground">POS los crea al registrar acciones relacionadas, por ejemplo una sesión de aprendizaje con su libro, o un registro de hábito con el hábito correspondiente. Sirven para construir el historial transversal del sistema. No son conexiones que tengas que crear manualmente y se conservan para que el historial siga unido.</p>
+   </details>}
   </section>
  </div>;
 }
