@@ -835,7 +835,7 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
   const[genre,setGenre]=useState("");
   const[filter,setFilter]=useState("all");
   const isGameItem=(item:any)=>item.kind==="video_game"||item.kind==="game";
-  const allItems=(q.data||[]).filter((item:any)=>item.kind!=="book"&&item.kind!=="language");
+  const allItems=(q.data||[]).filter((item:any)=>!["book","language","movie","series"].includes(item.kind));
   const items=allItems.filter((item:any)=>isGames?isGameItem(item):!isGameItem(item)&&item.kind!=="chess"&&!/ajedrez/i.test(String(item.title||"")));
   const visibleItems=sortLearningItems(isGames?items:items.filter((item:any)=>filter==="all"||item.kind===filter),sessions.data||[],sort);
   const resetForm=()=>{setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setEditingId(null);setAdding(false);};
