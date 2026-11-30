@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { BookOpen,Check,ChevronDown,ChevronUp,Clock,FileText,ImagePlus,NotebookPen,Pencil,Plus,Save,Search,Trash2,X } from "lucide-react";
+import { BookOpen,Check,ChevronDown,ChevronUp,Clock,ExternalLink,FileText,ImagePlus,NotebookPen,Pencil,Plus,Save,Search,Trash2,X } from "lucide-react";
 import { Button } from "@/components/ui/button"; import { Input } from "@/components/ui/input";
 import { GlobalDateHeader } from "@/components/common/GlobalDateHeader"; import { HelpTip } from "@/components/common/HelpTip"; import { RichTextEditor } from "@/components/common/RichTextEditor";
 import { SafeRichText } from "@/components/common/SafeRichText";
@@ -865,6 +865,21 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
     resetForm();
   };
   return <section className="space-y-3">
+    {isGames&&<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1b2838]/20 bg-gradient-to-r from-[#171a21] to-[#26384b] p-3 text-white shadow-sm">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-2xl" aria-hidden="true">🎮</div>
+        <div className="min-w-0"><p className="font-semibold">Steam</p><p className="text-xs text-slate-300">Abre tu biblioteca en la aplicación o consulta tu perfil.</p></div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <a href="steam://open/games" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#66c0f4] px-3 text-sm font-semibold text-[#10202e] transition hover:bg-[#8bd0fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Abrir la biblioteca de Steam en la aplicación">
+          Abrir Steam <ExternalLink className="h-3.5 w-3.5"/>
+        </a>
+        <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/25 px-3 text-sm font-medium text-white transition hover:bg-white/10">
+          Mi perfil <ExternalLink className="h-3.5 w-3.5"/>
+        </a>
+      </div>
+    </div>}
+
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 className="font-semibold">{isGames?"Mi biblioteca de videojuegos":"Otros aprendizajes"}</h2><p className="text-xs text-muted-foreground">{isGames?"Tus juegos activos, tiempo jugado y progreso de cada historia.":"Cursos, podcasts, videos y certificaciones."}</p></div><div className="flex flex-wrap items-center gap-2">
       <LearningSortControl value={sort} onChange={setSort} includeGenre={isGames}/>
