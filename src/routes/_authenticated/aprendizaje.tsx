@@ -811,6 +811,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
         </div>
       </details>
     </div>
+    </div>
   </article>;
 }
 function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
