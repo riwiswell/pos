@@ -201,6 +201,7 @@ function Books(){
   const[pages,setPages]=useState("");
   const[targetPages,setTargetPages]=useState("");
   const books=sortLearningItems((q.data||[]).filter((x:any)=>x.kind==="book"&&!isBibleBook(String(x.title||""))),sessions.data||[],sort);
+  const bibleAlreadyExists=(q.data||[]).some((x:any)=>x.kind==="book"&&isBibleBook(String(x.title||"")));
   const deleteBook=async(book:any)=>{
     if(book.cover_path&&!isRemoteLearningCoverPath(String(book.cover_path)))await privateMediaService.removePhoto(String(book.cover_path)).catch(()=>undefined);
     await m.remove.mutateAsync(book.id);
@@ -246,11 +247,11 @@ function Books(){
         <Input type="number" min="0" max="3000" placeholder="Año" value={publicationYear} onChange={e=>setPublicationYear(e.target.value)}/>
         <Input type="number" min="1" placeholder="Páginas reales" value={pages} onChange={e=>setPages(e.target.value)}/>
         <Input type="number" min="1" placeholder="Meta páginas" value={targetPages} onChange={e=>setTargetPages(e.target.value)}/>
-        <Button disabled={!title.trim()||m.create.isPending||(isBibleBook(title)&&books.some((book:any)=>isBibleBook(book.title)))} onClick={()=>void addBook()}>
+        <Button disabled={!title.trim()||m.create.isPending||(isBibleBook(title)&&bibleAlreadyExists)} onClick={()=>void addBook()}>
           <Plus className="mr-1 h-4 w-4"/>Agregar
         </Button>
       </div>
-      {isBibleBook(title)&&books.some((book:any)=>isBibleBook(book.title))&&<p className="mt-2 text-xs text-muted-foreground">La Biblia ya está en tu biblioteca.</p>}
+      {isBibleBook(title)&&bibleAlreadyExists&&<p className="mt-2 text-xs text-muted-foreground">La Biblia ya está en Espiritualidad.</p>}
     </div>}
     {books.length===0&&!q.isError&&<div className="glass max-w-xl rounded-2xl p-4 text-sm text-muted-foreground">Tu biblioteca está vacía. Agrega un libro para registrar tu avance.</div>}
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
