@@ -41,7 +41,7 @@ function readGoalMeta(goal: any): GoalMeta {
         category: String(parsed.category || goal.area || "Personal"),
         startValue: Math.max(0, Number(parsed.startValue) || 0),
         history: Array.isArray(parsed.history)
-          ? parsed.history.filter((item: any) => item && typeof item.period === "string" && Number(item.amount) > 0)
+          ? parsed.history.filter((item: any) => item && typeof item.period === "string" && Number.isFinite(Number(item.amount)) && Number(item.amount) >= 0)
               .map((item: any) => ({ period: String(item.period), amount: Number(item.amount), note: item.note ? String(item.note) : undefined, source: item.source ? String(item.source) : undefined }))
           : [],
         importedFrom: parsed.importedFrom ? String(parsed.importedFrom) : undefined,
@@ -69,6 +69,30 @@ function sumHistory(meta: GoalMeta, period?: string) {
 }
 function progressPercent(value: number, target: number | null) {
   return target && target > 0 ? Math.min(100, Math.max(0, value / target * 100)) : 0;
+}
+function formatGoalPeriod(period: string) {
+  const match = /^(\\d{4})-(\\d{2})$/.exec(period);
+  if (!match) return period;
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))
+    .toLocaleDateString("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+function formatGoalDate(value: string) {
+  if (!value) return "";
+  const parsed = new Date(`${value}T12:00:00`);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+}
+function confirmedBookHistory(plan: string[]): GoalHistory[] {
+  return plan.slice(0, 3).map((book, index) => ({
+    period: `2026-${String(index + 1).padStart(2, "0")}`,
+    amount: 1,
+    note: book.replace(/^[^:]+:\\s*/, ""),
+    source: "Lectura confirmada por Ricardo",
+  }));
+}
+function isImportedGoal(goal: any) {
+  return IMPORTED_GOALS.some((seed) => seed.title === goal?.title);
 }
 function seededHistory(values: (number | null)[]) {
   return values.flatMap((amount, index) => amount == null ? [] : [{
@@ -107,12 +131,12 @@ const ART_BOOKS = [
 ];
 const IMPORTED_GOALS = [
   {
-    title: "Recorrer 1.000 km en bicicleta",
+    title: "Recorrer 1.500 km en bicicleta",
     area: "Salud",
-    status: "paused",
+    status: "active",
     target_date: "2026-12-31",
-    notes: "Esta es la meta que recuerdas como la original: 1.000 km en el año. El Excel guardaba una meta de 1.500 km, pero sus registros mensuales de kilómetros aparecen en cero. La conservamos en pausa por ahora, sin perder el objetivo ni el historial; puedes reactivarla si vuelves a montar bicicleta. El avance que alcanzaste al principio del año queda pendiente de registrar con tus kilómetros reales.",
-    meta: { target: 1000, unit: "km", period: "annual", category: "Salud", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
+    notes: "Meta anual: recorrer 1.500 km en bicicleta.",
+    meta: { target: 1500, unit: "km", period: "annual", category: "Salud", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Caminar 250 minutos",
@@ -168,7 +192,7 @@ const IMPORTED_GOALS = [
     status: "active",
     target_date: "2026-12-31",
     notes: "Uno por mes. Lista del Planificador 2026:\n" + PERSONAL_BOOKS.join("\n"),
-    meta: { target: 12, unit: "libros", period: "annual", category: "Lectura personal", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
+    meta: { target: 12, unit: "libros", period: "annual", category: "Lectura personal", startValue: 0, history: confirmedBookHistory(PERSONAL_BOOKS), importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Leer 12 libros de estudio de arte",
@@ -176,7 +200,7 @@ const IMPORTED_GOALS = [
     status: "active",
     target_date: "2026-12-31",
     notes: "Uno por mes para estudiar arte. Lista del Planificador 2026:\n" + ART_BOOKS.join("\n"),
-    meta: { target: 12, unit: "libros", period: "annual", category: "Estudio de arte", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
+    meta: { target: 12, unit: "libros", period: "annual", category: "Estudio de arte", startValue: 0, history: confirmedBookHistory(ART_BOOKS), importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Intimidad: mínimo 10 días al mes",
@@ -191,7 +215,7 @@ const IMPORTED_GOALS = [
     area: "Relaciones",
     status: "active",
     target_date: "2026-12-31",
-    notes: "El Excel incluye una cita semanal y eventos de tiempo de calidad. Objetivo anual: 52 citas; no importamos citas realizadas porque la agenda contiene principalmente horarios programados.",
+    notes: "Registra aquí las citas que sí se realizaron. Los eventos programados no cuentan como citas completadas.",
     meta: { target: 52, unit: "citas", period: "annual", category: "Relaciones", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
   },
   {
@@ -222,6 +246,7 @@ export function GoalsPage() {
   const [contributionAmount, setContributionAmount] = useState("1");
   const [contributionNote, setContributionNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const monthKey = date.slice(0, 7);
 
   useEffect(() => {
@@ -229,13 +254,77 @@ export function GoalsPage() {
     seeded.current = true;
     void (async () => {
       try {
-        const existing = new Set((q.data || []).map((goal: any) => String(goal.title || "").trim().toLocaleLowerCase("es")));
+        const existing = new Map((q.data || []).map((goal: any) => [
+          String(goal.title || "").trim().toLocaleLowerCase("es"),
+          goal,
+        ]));
         let added = 0;
+        let repaired = 0;
+
         for (const seed of IMPORTED_GOALS) {
           const key = seed.title.toLocaleLowerCase("es");
-          if (existing.has(key)) continue;
+          const legacyBicycle = seed.title === "Recorrer 1.500 km en bicicleta"
+            ? existing.get("recorrer 1.000 km en bicicleta")
+            : undefined;
+          const goal = existing.get(key) || legacyBicycle;
+
+          if (goal) {
+            const meta = readGoalMeta(goal);
+            const nextMeta: GoalMeta = { ...meta, history: [...meta.history] };
+            const patch: Record<string, unknown> = {};
+            let historyChanged = false;
+
+            if (seed.title === "Leer 12 libros personales" || seed.title === "Leer 12 libros de estudio de arte") {
+              const plan = seed.title === "Leer 12 libros personales" ? PERSONAL_BOOKS : ART_BOOKS;
+              for (let index = 0; index < 3; index += 1) {
+                const period = `2026-${String(index + 1).padStart(2, "0")}`;
+                const recorded = nextMeta.history
+                  .filter((entry) => entry.period === period)
+                  .reduce((sum, entry) => sum + entry.amount, 0);
+                if (recorded < 1) {
+                  nextMeta.history = nextMeta.history.filter((entry) => entry.period !== period);
+                  nextMeta.history.push({
+                    period,
+                    amount: 1,
+                    note: plan[index].replace(/^[^:]+:\\s*/, ""),
+                    source: "Lectura confirmada por Ricardo",
+                  });
+                  historyChanged = true;
+                }
+              }
+            }
+
+            if (seed.title === "Recorrer 1.500 km en bicicleta") {
+              patch.title = seed.title;
+              patch.area = "Salud";
+              patch.status = "active";
+              patch.target_date = seed.target_date;
+              patch.notes = seed.notes;
+              nextMeta.target = 1500;
+              nextMeta.unit = "km";
+              nextMeta.period = "annual";
+              nextMeta.category = "Salud";
+              patch.progress = progressPercent(sumHistory(nextMeta), 1500);
+              patch.goal_type = writeGoalMeta(nextMeta);
+              existing.delete("recorrer 1.000 km en bicicleta");
+              existing.set(key, goal);
+              repaired += 1;
+            } else if (historyChanged) {
+              patch.progress = progressPercent(sumHistory(nextMeta), nextMeta.target);
+              patch.goal_type = writeGoalMeta(nextMeta);
+              repaired += 1;
+            }
+
+            if (Object.keys(patch).length > 0) {
+              if (!patch.goal_type) patch.goal_type = writeGoalMeta(nextMeta);
+              await m.update.mutateAsync({ id: goal.id, patch });
+            }
+            existing.set(key, { ...goal, ...patch });
+            continue;
+          }
+
           const meta = seed.meta as GoalMeta;
-          await m.create.mutateAsync({
+          const created = await m.create.mutateAsync({
             title: seed.title,
             area: seed.area,
             status: seed.status,
@@ -244,10 +333,11 @@ export function GoalsPage() {
             notes: seed.notes,
             goal_type: writeGoalMeta(meta),
           });
-          existing.add(key);
+          existing.set(key, created);
           added += 1;
         }
         if (added) toast.success("Tus objetivos del Planificador 2026 ya están en POS.");
+        else if (repaired) toast.success("Se actualizaron los avances confirmados y la meta de bicicleta.");
       } catch (error) {
         seeded.current = false;
         toast.error(error instanceof Error ? "No se pudieron cargar todas las metas: " + error.message : "No se pudieron cargar todas las metas.");
@@ -258,13 +348,14 @@ export function GoalsPage() {
   const resetForm = () => {
     setEditing(null); setTitle(""); setArea("Personal"); setTarget(""); setUnit("veces");
     setPeriod("annual"); setStatus("active"); setDeadline("2026-12-31"); setNotes("");
+    setShowCreateForm(false);
   };
   const beginEdit = (goal: any) => {
     const meta = readGoalMeta(goal);
     setEditing(goal); setTitle(goal.title || ""); setArea(meta.category || goal.area || "Personal");
     setTarget(meta.target == null ? "" : String(meta.target)); setUnit(meta.unit || "veces");
     setPeriod(meta.period); setStatus(goal.status || "active"); setDeadline(goal.target_date || "");
-    setNotes(goal.notes || ""); setContributionFor(null);
+    setNotes(goal.notes || ""); setContributionFor(null); setShowCreateForm(true);
   };
   const saveGoal = async () => {
     if (!title.trim()) { toast.error("Escribe el nombre de la meta."); return; }
@@ -299,36 +390,6 @@ export function GoalsPage() {
       // The mutation hook shows the persistence error; keep the form intact for correction.
     } finally { setSaving(false); }
   };
-  const registerConfirmedReadingMonths = async (goal: any) => {
-    const plan = goal.title === "Leer 12 libros personales"
-      ? PERSONAL_BOOKS.slice(0, 3)
-      : goal.title === "Leer 12 libros de estudio de arte"
-        ? ART_BOOKS.slice(0, 3)
-        : [];
-    if (!plan.length) return;
-    const meta = readGoalMeta(goal);
-    const additions = plan.flatMap((book, index) => {
-      const period = `2026-${String(index + 1).padStart(2, "0")}`;
-      return meta.history.some((entry) => entry.period === period)
-        ? []
-        : [{ period, amount: 1, note: book, source: "Lectura confirmada por el usuario" }];
-    });
-    if (!additions.length) {
-      toast.info("Enero, febrero y marzo ya están registrados en esta meta.");
-      return;
-    }
-    const nextMeta: GoalMeta = { ...meta, history: [...meta.history, ...additions] };
-    try {
-      await m.update.mutateAsync({
-        id: goal.id,
-        patch: { goal_type: writeGoalMeta(nextMeta), progress: progressPercent(sumHistory(nextMeta), meta.target) },
-      });
-      toast.success(`Registradas ${additions.length} lecturas de enero a marzo.`);
-    } catch {
-      // The mutation hook shows the persistence error; no progress is claimed until saved.
-    }
-  };
-
   const addContribution = async (goal: any) => {
     const amount = Number(contributionAmount.replace(",", "."));
     if (!Number.isFinite(amount) || amount <= 0) { toast.error("Escribe una cantidad mayor que cero."); return; }
@@ -351,136 +412,241 @@ export function GoalsPage() {
 
   const goals = q.data || [];
   const activeGoals = goals.filter((goal: any) => goal.status === "active");
-  const pausedGoals = goals.filter((goal: any) => goal.status !== "active");
+  const pausedGoals = goals.filter((goal: any) => goal.status === "paused");
+  const closedGoals = goals.filter((goal: any) => goal.status === "completed" || goal.status === "archived");
   const totalReading = goals.filter((goal: any) => /Leer 12 libros/.test(goal.title)).reduce((sum: number, goal: any) => sum + sumHistory(readGoalMeta(goal)), 0);
+  const goalGroups = [
+    { key: "Relaciones", label: "Relaciones", goals: activeGoals.filter((goal: any) => goal.area === "Relaciones") },
+    { key: "Lectura", label: "Lectura", goals: activeGoals.filter((goal: any) => /Leer 12 libros/.test(goal.title)) },
+    { key: "Idiomas", label: "Idiomas", goals: activeGoals.filter((goal: any) => goal.area === "Aprendizaje" && /Estudiar /.test(goal.title)) },
+    { key: "Espiritualidad", label: "Espiritualidad", goals: activeGoals.filter((goal: any) => goal.area === "Espiritualidad") },
+    { key: "Salud", label: "Salud", goals: activeGoals.filter((goal: any) => goal.area === "Salud") },
+  ].filter((group) => group.goals.length > 0);
+  const groupedIds = new Set(goalGroups.flatMap((group) => group.goals.map((goal: any) => goal.id)));
+  const otherGoals = activeGoals.filter((goal: any) => !groupedIds.has(goal.id));
+  if (otherGoals.length) goalGroups.push({ key: "Otros", label: "Otros objetivos", goals: otherGoals });
 
   return (
     <div className="space-y-4">
       <section className="glass space-y-3 rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-2 font-semibold"><BookOpen className="h-4 w-4" /> Objetivos y metas</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Define cuánto quieres lograr y registra avances reales. Los datos originales del Planificador 2026 se conservan como punto de partida.</p>
+            <h2 className="font-semibold">Objetivos y metas</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Tu progreso, agrupado por área.</p>
           </div>
-          <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{activeGoals.length} activas</span>
+          <Button size="sm" onClick={() => { if (showCreateForm) resetForm(); else setShowCreateForm(true); }}>
+            <Plus className="mr-1 h-4 w-4" />{showCreateForm ? "Cerrar formulario" : "Nueva meta"}
+          </Button>
         </div>
-        <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
-          <p className="text-sm font-semibold">Lectura 2026 · 24 libros en total</p>
-          <p className="mt-1 text-xs text-muted-foreground">12 libros personales + 12 libros de estudio de arte. Registras cada libro terminado como una unidad en su objetivo correspondiente.</p>
-          <p className="mt-1 text-xs font-medium tabular-nums">{totalReading.toLocaleString("es-CO")} / 24 libros registrados</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
+            <p className="text-xs text-muted-foreground">Metas activas</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{activeGoals.length}</p>
+          </div>
+          <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
+            <p className="text-xs text-muted-foreground">Libros leídos</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{totalReading}<span className="text-sm font-normal text-muted-foreground"> / 24</span></p>
+          </div>
+          <div className="col-span-2 rounded-xl border border-border/70 bg-muted/25 p-3 sm:col-span-1">
+            <p className="text-xs text-muted-foreground">Período</p>
+            <p className="mt-1 text-lg font-semibold">{formatGoalPeriod(monthKey)}</p>
+          </div>
         </div>
       </section>
 
-      <section className="glass space-y-3 rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-semibold">{editing ? "Editar meta" : "Crear una meta"}</h3>
-          {editing && <Button size="sm" variant="ghost" onClick={resetForm}><X className="mr-1 h-4 w-4" /> Cancelar</Button>}
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
-            Nombre
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ej. Leer 12 libros" />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Área
-            <select className="h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={area} onChange={(event) => setArea(event.target.value)}>
-              {["Personal", "Salud", "Aprendizaje", "Idiomas", "Lectura personal", "Estudio de arte", "Relaciones", "Espiritualidad", "Trabajo", "Finanzas"].map((value) => <option key={value}>{value}</option>)}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Período
-            <select className="h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={period} onChange={(event) => setPeriod(event.target.value as "annual" | "monthly")}>
-              <option value="annual">Anual</option><option value="monthly">Mensual</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Cantidad objetivo
-            <Input type="number" min="0.01" step="any" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Ej. 1000" />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Unidad
-            <Input value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="km, minutos, libros…" />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Estado
-            <select className="h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="active">Activa</option><option value="paused">Pausada</option><option value="completed">Completada</option><option value="archived">Archivada</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">
-            Fecha objetivo
-            <Input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} />
-          </label>
-        </div>
-        <RichTextEditor value={notes} onChange={setNotes} placeholder="Por qué importa, plan, criterios de éxito o títulos de libros…" />
-        <div className="flex justify-end">
-          <Button disabled={saving || !title.trim()} onClick={() => void saveGoal()}><Save className="mr-1 h-4 w-4" /> {saving ? "Guardando…" : editing ? "Guardar cambios" : "Crear meta"}</Button>
-        </div>
-      </section>
+      {(showCreateForm || editing) && (
+        <section className="glass space-y-3 rounded-2xl p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold">{editing ? "Editar meta" : "Crear una meta"}</h3>
+            <Button size="sm" variant="ghost" onClick={resetForm}><X className="mr-1 h-4 w-4" />Cerrar</Button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
+              Nombre
+              <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ej. Leer 12 libros" />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              Área
+              <select className="h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={area} onChange={(event) => setArea(event.target.value)}>
+                {["Personal", "Salud", "Aprendizaje", "Idiomas", "Lectura personal", "Estudio de arte", "Relaciones", "Espiritualidad", "Trabajo", "Finanzas"].map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              Período
+              <select className="h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={period} onChange={(event) => setPeriod(event.target.value as "annual" | "monthly")}>
+                <option value="annual">Anual</option><option value="monthly">Mensual</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              Cantidad objetivo
+              <Input type="number" min="0.01" step="any" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Ej. 1000" />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              Unidad
+              <Input value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="km, minutos, libros…" />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              Estado
+              <select className="h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={status} onChange={(event) => setStatus(event.target.value)}>
+                <option value="active">Activa</option><option value="paused">Pausada</option><option value="completed">Completada</option><option value="archived">Archivada</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              Fecha objetivo
+              <Input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} />
+            </label>
+          </div>
+          <RichTextEditor value={notes} onChange={setNotes} placeholder="Notas o criterios de éxito (opcional)..." />
+          <div className="flex justify-end">
+            <Button disabled={saving || !title.trim()} onClick={() => void saveGoal()}><Save className="mr-1 h-4 w-4" /> {saving ? "Guardando…" : editing ? "Guardar cambios" : "Crear meta"}</Button>
+          </div>
+        </section>
+      )}
 
       {q.isLoading && <div className="glass rounded-2xl p-4 text-sm text-muted-foreground">Cargando tus objetivos…</div>}
       {q.isError && <ErrorState message={q.error instanceof Error ? q.error.message : "No se pudieron cargar las metas."} />}
-      <div className="space-y-3">
-        {activeGoals.map((goal: any) => {
-          const meta = readGoalMeta(goal);
-          const annual = sumHistory(meta);
-          const monthly = sumHistory(meta, monthKey);
-          const measured = meta.period === "monthly" ? monthly : annual;
-          const percentage = progressPercent(measured, meta.target);
-          const targetLabel = meta.target == null ? "Sin cantidad objetivo" : meta.target.toLocaleString("es-CO") + " " + meta.unit;
-          const readingPlan = goal.title === "Leer 12 libros personales"
-            ? PERSONAL_BOOKS.slice(0, 3)
-            : goal.title === "Leer 12 libros de estudio de arte"
-              ? ART_BOOKS.slice(0, 3)
-              : [];
-          const missingReadingMonths = readingPlan.filter((_, index) => !meta.history.some((entry) => entry.period === `2026-${String(index + 1).padStart(2, "0")}`)).length;
-          return (
-            <article key={goal.id} className="glass space-y-3 rounded-2xl p-4">
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{goal.title}</h3><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">{meta.category || goal.area}</span></div>
-                  <p className="mt-1 text-xs text-muted-foreground">{meta.period === "monthly" ? "Meta mensual" : "Meta anual"} · {targetLabel}{goal.target_date ? " · " + goal.target_date : ""}</p>
-                  <p className="mt-1 text-sm font-medium tabular-nums">{measured.toLocaleString("es-CO")} / {meta.target == null ? "—" : meta.target.toLocaleString("es-CO")} {meta.unit}</p>
-                  {meta.period === "monthly" && <p className="text-[11px] text-muted-foreground">Acumulado 2026: {annual.toLocaleString("es-CO")} {meta.unit}</p>}
-                </div>
-                <Button size="icon" variant="ghost" title="Editar meta" aria-label={"Editar " + goal.title} onClick={() => beginEdit(goal)}><Pencil className="h-4 w-4" /></Button>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: percentage + "%" }} /></div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>{percentage.toFixed(1)}% completado</span><span>{Math.max(0, Number(meta.target || 0) - measured).toLocaleString("es-CO")} {meta.unit} restantes</span></div>
-              {readingPlan.length > 0 && missingReadingMonths > 0 && (
-                <Button size="sm" variant="outline" onClick={() => void registerConfirmedReadingMonths(goal)}>
-                  <BookOpen className="mr-1 h-3.5 w-3.5" />Registrar enero–marzo ya leídos ({missingReadingMonths})
-                </Button>
-              )}
-              {goal.notes && <SafeRichText html={goal.notes} className="prose prose-sm max-w-none dark:prose-invert" />}
-              {meta.history.length > 0 && <div className="rounded-lg border p-2"><p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Últimos avances</p>{[...meta.history].slice(-4).reverse().map((item, index) => <p key={index} className="text-xs">{item.period} · +{item.amount} {meta.unit}{item.note ? " · " + item.note : ""}{item.source ? " · " + item.source : ""}</p>)}</div>}
-              {contributionFor === goal.id ? (
-                <div className="space-y-2 rounded-xl border p-3">
-                  <div className="grid gap-2 sm:grid-cols-[140px_1fr]">
-                    <label className="space-y-1 text-xs text-muted-foreground">Cantidad<Input type="number" min="0.01" step="any" value={contributionAmount} onChange={(event) => setContributionAmount(event.target.value)} /></label>
-                    <label className="space-y-1 text-xs text-muted-foreground">Detalle (opcional)<Input value={contributionNote} onChange={(event) => setContributionNote(event.target.value)} placeholder="Ej. Terminé El arte de la guerra" /></label>
+
+      {goalGroups.map((group) => (
+        <section key={group.key} className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold">{group.label}</h3>
+            <span className="text-xs text-muted-foreground">{group.goals.length} {group.goals.length === 1 ? "meta" : "metas"}</span>
+          </div>
+          <div className="grid gap-3 xl:grid-cols-2">
+            {group.goals.map((goal: any) => {
+              const meta = readGoalMeta(goal);
+              const annual = sumHistory(meta);
+              const monthly = sumHistory(meta, monthKey);
+              const measured = meta.period === "monthly" ? monthly : annual;
+              const percentage = progressPercent(measured, meta.target);
+              const history = [...meta.history].sort((a, b) => a.period.localeCompare(b.period));
+              const monthCount = new Set(history.map((entry) => entry.period)).size;
+              const remaining = Math.max(0, Number(meta.target || 0) - measured);
+              const readingPlan = goal.title === "Leer 12 libros personales"
+                ? PERSONAL_BOOKS
+                : goal.title === "Leer 12 libros de estudio de arte"
+                  ? ART_BOOKS
+                  : [];
+              const isMonthly = meta.period === "monthly";
+              const hasGoalNotes = Boolean(goal.notes?.trim()) && !isImportedGoal(goal);
+              const isUnverifiedWalk = goal.title === "Caminar 250 minutos" && history.length === 0;
+              const metricTitle = isMonthly ? `Este mes · ${formatGoalPeriod(monthKey)}` : "Avance anual";
+              return (
+                <article key={goal.id} className="glass space-y-3 rounded-2xl p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="font-semibold">{goal.title}</h4>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">{meta.category || goal.area}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Objetivo {isMonthly ? "mensual" : "anual"}
+                        {meta.target != null ? ` · ${meta.target.toLocaleString("es-CO")} ${meta.unit}` : ""}
+                        {goal.target_date ? ` · hasta ${formatGoalDate(goal.target_date)}` : ""}
+                      </p>
+                    </div>
+                    <Button size="icon" variant="ghost" title="Editar meta" aria-label={"Editar " + goal.title} onClick={() => beginEdit(goal)}><Pencil className="h-4 w-4" /></Button>
                   </div>
-                  <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setContributionFor(null)}>Cancelar</Button><Button size="sm" onClick={() => void addContribution(goal)}>Guardar avance</Button></div>
-                </div>
-              ) : (
-                <Button size="sm" variant="outline" onClick={() => { setContributionFor(goal.id); setContributionAmount(meta.unit === "libros" || meta.unit === "citas" || meta.unit === "días" || meta.unit === "días de estudio" ? "1" : "1"); setContributionNote(""); }}> <Plus className="mr-1 h-3.5 w-3.5" /> Registrar avance</Button>
-              )}
-            </article>
-          );
-        })}
-      </div>
+
+                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+                    <div className="flex items-end justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] text-muted-foreground">{metricTitle}</p>
+                        <p className="mt-1 text-xl font-semibold tabular-nums">
+                          {measured.toLocaleString("es-CO")} <span className="text-sm font-normal text-muted-foreground">/ {meta.target == null ? "—" : meta.target.toLocaleString("es-CO")} {meta.unit}</span>
+                        </p>
+                      </div>
+                      <p className="text-sm font-semibold tabular-nums">{percentage.toFixed(1)}%</p>
+                    </div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary transition-all" style={{ width: percentage + "%" }} />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>{isMonthly ? `${remaining.toLocaleString("es-CO")} ${meta.unit} para la meta de este mes` : `${remaining.toLocaleString("es-CO")} ${meta.unit} restantes`}</span>
+                      {isMonthly && <span>Acumulado 2026: {annual.toLocaleString("es-CO")} {meta.unit} · {monthCount} {monthCount === 1 ? "mes con datos" : "meses con datos"}</span>}
+                    </div>
+                    {isUnverifiedWalk && <p className="mt-2 text-[11px] text-muted-foreground">Sin avance verificable importado.</p>}
+                    {goal.title === "Cita / Tiempo de Calidad con Angie" && history.length === 0 && <p className="mt-2 text-[11px] text-muted-foreground">Aún no hay citas realizadas registradas.</p>}
+                  </div>
+
+                  {readingPlan.length > 0 && (
+                    <details className="rounded-xl border p-3">
+                      <summary className="cursor-pointer text-xs font-semibold">Plan de lectura · {readingPlan.length} libros</summary>
+                      <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+                        {readingPlan.map((book) => <li key={book}>{book.replace(/^[^:]+:\\s*/, "")}</li>)}
+                      </ol>
+                    </details>
+                  )}
+
+                  {history.length > 0 && (
+                    <details className="rounded-xl border p-3">
+                      <summary className="cursor-pointer text-xs font-semibold">Historial completo · {history.length} registros</summary>
+                      <div className="mt-2 divide-y">
+                        {history.map((entry, index) => (
+                          <div key={`${entry.period}-${index}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                            <span className="capitalize text-muted-foreground">{formatGoalPeriod(entry.period)}</span>
+                            <span className="font-semibold tabular-nums">+{entry.amount.toLocaleString("es-CO")} {meta.unit}</span>
+                            {entry.note && <p className="w-full text-muted-foreground">{entry.note}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+
+                  {hasGoalNotes && <SafeRichText html={goal.notes} className="prose prose-sm max-w-none dark:prose-invert" />}
+
+                  {contributionFor === goal.id ? (
+                    <div className="space-y-2 rounded-xl border p-3">
+                      <div className="grid gap-2 sm:grid-cols-[140px_1fr]">
+                        <label className="space-y-1 text-xs text-muted-foreground">Cantidad<Input type="number" min="0.01" step="any" value={contributionAmount} onChange={(event) => setContributionAmount(event.target.value)} /></label>
+                        <label className="space-y-1 text-xs text-muted-foreground">Detalle (opcional)<Input value={contributionNote} onChange={(event) => setContributionNote(event.target.value)} placeholder="Ej. Terminé El arte de la guerra" /></label>
+                      </div>
+                      <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setContributionFor(null)}>Cancelar</Button><Button size="sm" onClick={() => void addContribution(goal)}>Guardar avance</Button></div>
+                    </div>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => { setContributionFor(goal.id); setContributionAmount("1"); setContributionNote(""); }}>
+                      <Plus className="mr-1 h-3.5 w-3.5" />Registrar avance
+                    </Button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
 
       {pausedGoals.length > 0 && (
-        <section className="glass space-y-2 rounded-2xl p-4">
-          <h3 className="font-semibold">Pausadas, completadas o archivadas</h3>
-          {pausedGoals.map((goal: any) => <div key={goal.id} className="flex items-start gap-2 rounded-xl border p-3"><div className="min-w-0 flex-1"><p className="font-medium">{goal.title}</p><p className="text-xs text-muted-foreground">{goal.status === "paused" ? "Pausada" : goal.status === "completed" ? "Completada" : "Archivada"}{goal.target_date ? " · " + goal.target_date : ""}</p>{goal.notes && <SafeRichText html={goal.notes} className="prose prose-xs mt-1 max-w-none dark:prose-invert" />}</div><Button size="icon" variant="ghost" onClick={() => beginEdit(goal)} aria-label={"Editar " + goal.title}><Pencil className="h-4 w-4" /></Button></div>)}
-        </section>
+        <details className="glass rounded-2xl p-4">
+          <summary className="cursor-pointer font-semibold">Metas pausadas · {pausedGoals.length}</summary>
+          <div className="mt-3 space-y-2">
+            {pausedGoals.map((goal: any) => <div key={goal.id} className="flex items-center gap-2 rounded-xl border p-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{goal.title}</p>
+                <p className="text-xs text-muted-foreground">Pausada</p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => beginEdit(goal)}>Editar / reactivar</Button>
+            </div>)}
+          </div>
+        </details>
+      )}
+
+      {closedGoals.length > 0 && (
+        <details className="glass rounded-2xl p-4">
+          <summary className="cursor-pointer font-semibold">Completadas o archivadas · {closedGoals.length}</summary>
+          <div className="mt-3 space-y-2">
+            {closedGoals.map((goal: any) => <div key={goal.id} className="flex items-center gap-2 rounded-xl border p-3">
+              <p className="min-w-0 flex-1 font-medium">{goal.title}</p>
+              <span className="text-xs text-muted-foreground">{goal.status === "completed" ? "Completada" : "Archivada"}</span>
+              <Button size="sm" variant="outline" onClick={() => beginEdit(goal)}>Editar</Button>
+            </div>)}
+          </div>
+        </details>
       )}
     </div>
   );
 }
 
-export function DreamMapPage() {
+export function DreamMapPage()export function DreamMapPage() {
   const q = useLGList("journal_entries", "entry_date");
   const m = useLGMutations("journal_entries");
   const { date } = useGlobalDate();
