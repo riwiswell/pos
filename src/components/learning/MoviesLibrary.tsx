@@ -206,16 +206,12 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
     {(items.isError || sessions.isError || relationships.isError) && (
       <ErrorState message="No se pudieron cargar todas las películas, visualizaciones o relaciones." />
     )}
-    <details className="glass rounded-2xl p-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+    <section className="glass space-y-3 rounded-2xl p-3">
+      <div className="flex items-center justify-between gap-3">
         <div><h2 className="font-semibold">Mi biblioteca de {isSeries ? "series" : "películas"}</h2>
         <p className="text-xs text-muted-foreground">{isSeries ? "Póster, género y episodios vistos." : "Póster, duración, género y fecha de cada visualización."}</p></div>
-        <span className="shrink-0 rounded-lg border px-3 py-2 text-xs font-medium text-muted-foreground">Mostrar biblioteca</span>
-      </summary>
-      <div className="mt-3 space-y-3">
-        <div className="flex justify-end"><Button size="sm" onClick={() => setAdding((value) => !value)}>
-          {adding ? "Cerrar" : isSeries ? "Agregar serie" : "Agregar película"} {adding ? <X className="ml-1 h-4 w-4" /> : <Plus className="ml-1 h-4 w-4" />}
-        </Button></div>
+        <Button size="sm" onClick={() => setAdding((value) => !value)}>{adding ? "Cerrar" : isSeries ? "Agregar serie" : "Agregar película"} {adding ? <X className="ml-1 h-4 w-4" /> : <Plus className="ml-1 h-4 w-4" />}</Button>
+      </div>
         {adding && <div className="glass max-w-3xl space-y-3 rounded-2xl p-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <Input placeholder={isSeries ? "Nombre de la serie" : "Nombre de la película"} value={title} onChange={(event) => { setTitle(event.target.value); setPosterCandidate(""); }} />
@@ -284,8 +280,7 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
         />
       ))}
     </div>
-      </div>
-    </details>
+    </section>
   </section>;
 }
 
