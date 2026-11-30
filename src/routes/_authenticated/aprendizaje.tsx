@@ -200,7 +200,7 @@ function Books(){
   const[publicationYear,setPublicationYear]=useState("");
   const[pages,setPages]=useState("");
   const[targetPages,setTargetPages]=useState("");
-  const books=sortLearningItems((q.data||[]).filter((x:any)=>x.kind==="book"&&!isBibleBook(String(x.title||"")),sessions.data||[],sort);
+  const books=sortLearningItems((q.data||[]).filter((x:any)=>x.kind==="book"&&!isBibleBook(String(x.title||""))),sessions.data||[],sort);
   const deleteBook=async(book:any)=>{
     if(book.cover_path&&!isRemoteLearningCoverPath(String(book.cover_path)))await privateMediaService.removePhoto(String(book.cover_path)).catch(()=>undefined);
     await m.remove.mutateAsync(book.id);
