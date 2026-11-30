@@ -299,6 +299,36 @@ export function GoalsPage() {
       // The mutation hook shows the persistence error; keep the form intact for correction.
     } finally { setSaving(false); }
   };
+  const registerConfirmedReadingMonths = async (goal: any) => {
+    const plan = goal.title === "Leer 12 libros personales"
+      ? PERSONAL_BOOKS.slice(0, 3)
+      : goal.title === "Leer 12 libros de estudio de arte"
+        ? ART_BOOKS.slice(0, 3)
+        : [];
+    if (!plan.length) return;
+    const meta = readGoalMeta(goal);
+    const additions = plan.flatMap((book, index) => {
+      const period = `2026-${String(index + 1).padStart(2, "0")}`;
+      return meta.history.some((entry) => entry.period === period)
+        ? []
+        : [{ period, amount: 1, note: book, source: "Lectura confirmada por el usuario" }];
+    });
+    if (!additions.length) {
+      toast.info("Enero, febrero y marzo ya están registrados en esta meta.");
+      return;
+    }
+    const nextMeta: GoalMeta = { ...meta, history: [...meta.history, ...additions] };
+    try {
+      await m.update.mutateAsync({
+        id: goal.id,
+        patch: { goal_type: writeGoalMeta(nextMeta), progress: progressPercent(sumHistory(nextMeta), meta.target) },
+      });
+      toast.success(`Registrados ${additions.length} libros leídos entre enero y marzo.`);
+    } catch {
+      // The mutation hook shows the persistence error; no progress is claimed until saved.
+    }
+  };
+
   const addContribution = async (goal: any) => {
     const amount = Number(contributionAmount.replace(",", "."));
     if (!Number.isFinite(amount) || amount <= 0) { toast.error("Escribe una cantidad mayor que cero."); return; }
@@ -398,6 +428,12 @@ export function GoalsPage() {
           const measured = meta.period === "monthly" ? monthly : annual;
           const percentage = progressPercent(measured, meta.target);
           const targetLabel = meta.target == null ? "Sin cantidad objetivo" : meta.target.toLocaleString("es-CO") + " " + meta.unit;
+          const readingPlan = goal.title === "Leer 12 libros personales"
+            ? PERSONAL_BOOKS.slice(0, 3)
+            : goal.title === "Leer 12 libros de estudio de arte"
+              ? ART_BOOKS.slice(0, 3)
+              : [];
+          const missingReadingMonths = readingPlan.filter((_, index) => !meta.history.some((entry) => entry.period === `2026-${String(index + 1).padStart(2, "0")}`)).length;
           return (
             <article key={goal.id} className="glass space-y-3 rounded-2xl p-4">
               <div className="flex items-start gap-3">
@@ -411,6 +447,11 @@ export function GoalsPage() {
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: percentage + "%" }} /></div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>{percentage.toFixed(1)}% completado</span><span>{Math.max(0, Number(meta.target || 0) - measured).toLocaleString("es-CO")} {meta.unit} restantes</span></div>
+              {readingPlan.length > 0 && missingReadingMonths > 0 && (
+                <Button size="sm" variant="outline" onClick={() => void registerConfirmedReadingMonths(goal)}>
+                  <BookOpen className="mr-1 h-3.5 w-3.5" />Registrar enero–marzo ya leídos ({missingReadingMonths})
+                </Button>
+              )}
               {goal.notes && <SafeRichText html={goal.notes} className="prose prose-sm max-w-none dark:prose-invert" />}
               {meta.history.length > 0 && <div className="rounded-lg border p-2"><p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Últimos avances</p>{[...meta.history].slice(-4).reverse().map((item, index) => <p key={index} className="text-xs">{item.period} · +{item.amount} {meta.unit}{item.note ? " · " + item.note : ""}{item.source ? " · " + item.source : ""}</p>)}</div>}
               {contributionFor === goal.id ? (
