@@ -323,7 +323,7 @@ export function GoalsPage() {
         id: goal.id,
         patch: { goal_type: writeGoalMeta(nextMeta), progress: progressPercent(sumHistory(nextMeta), meta.target) },
       });
-      toast.success(`Registrados ${additions.length} libros leídos entre enero y marzo.`);
+      toast.success(`Registradas ${additions.length} lecturas de enero a marzo.`);
     } catch {
       // The mutation hook shows the persistence error; no progress is claimed until saved.
     }
