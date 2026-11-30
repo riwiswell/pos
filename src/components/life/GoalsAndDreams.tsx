@@ -71,7 +71,7 @@ function progressPercent(value: number, target: number | null) {
   return target && target > 0 ? Math.min(100, Math.max(0, value / target * 100)) : 0;
 }
 function formatGoalPeriod(period: string) {
-  const match = /^(\\d{4})-(\\d{2})$/.exec(period);
+  const match = /^(\d{4})-(\d{2})$/.exec(period);
   if (!match) return period;
   return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))
     .toLocaleDateString("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -87,7 +87,7 @@ function confirmedBookHistory(plan: string[]): GoalHistory[] {
   return plan.slice(0, 3).map((book, index) => ({
     period: `2026-${String(index + 1).padStart(2, "0")}`,
     amount: 1,
-    note: book.replace(/^[^:]+:\\s*/, ""),
+    note: book.replace(/^[^:]+:\s*/, ""),
     source: "Lectura confirmada por Ricardo",
   }));
 }
@@ -286,7 +286,7 @@ export function GoalsPage() {
                   nextMeta.history.push({
                     period,
                     amount: 1,
-                    note: plan[index].replace(/^[^:]+:\\s*/, ""),
+                    note: plan[index].replace(/^[^:]+:\s*/, ""),
                     source: "Lectura confirmada por Ricardo",
                   });
                   historyChanged = true;
@@ -295,24 +295,42 @@ export function GoalsPage() {
             }
 
             if (seed.title === "Recorrer 1.500 km en bicicleta") {
-              patch.title = seed.title;
-              patch.area = "Salud";
-              patch.status = "active";
-              patch.target_date = seed.target_date;
-              patch.notes = seed.notes;
               nextMeta.target = 1500;
               nextMeta.unit = "km";
               nextMeta.period = "annual";
               nextMeta.category = "Salud";
-              patch.progress = progressPercent(sumHistory(nextMeta), 1500);
-              patch.goal_type = writeGoalMeta(nextMeta);
+              const bikeProgress = progressPercent(sumHistory(nextMeta), 1500);
+              if (
+                goal.title !== seed.title ||
+                goal.area !== "Salud" ||
+                goal.status !== "active" ||
+                goal.target_date !== seed.target_date ||
+                goal.notes !== seed.notes ||
+                Number(meta.target) !== 1500 ||
+                meta.unit !== "km" ||
+                meta.period !== "annual" ||
+                meta.category !== "Salud" ||
+                Number(goal.progress) !== bikeProgress
+              ) {
+                patch.title = seed.title;
+                patch.area = "Salud";
+                patch.status = "active";
+                patch.target_date = seed.target_date;
+                patch.notes = seed.notes;
+                patch.progress = bikeProgress;
+                patch.goal_type = writeGoalMeta(nextMeta);
+                repaired += 1;
+              }
               existing.delete("recorrer 1.000 km en bicicleta");
               existing.set(key, goal);
-              repaired += 1;
-            } else if (historyChanged) {
-              patch.progress = progressPercent(sumHistory(nextMeta), nextMeta.target);
-              patch.goal_type = writeGoalMeta(nextMeta);
-              repaired += 1;
+            } else {
+              const measured = nextMeta.period === "monthly" ? sumHistory(nextMeta, monthKey) : sumHistory(nextMeta);
+              const expectedProgress = progressPercent(measured, nextMeta.target);
+              if (historyChanged || Number(goal.progress) !== expectedProgress) {
+                patch.progress = expectedProgress;
+                patch.goal_type = writeGoalMeta(nextMeta);
+                repaired += 1;
+              }
             }
 
             if (Object.keys(patch).length > 0) {
@@ -328,7 +346,7 @@ export function GoalsPage() {
             title: seed.title,
             area: seed.area,
             status: seed.status,
-            progress: progressPercent(sumHistory(meta), meta.target),
+            progress: progressPercent(meta.period === "monthly" ? sumHistory(meta, monthKey) : sumHistory(meta), meta.target),
             target_date: seed.target_date,
             notes: seed.notes,
             goal_type: writeGoalMeta(meta),
@@ -573,7 +591,7 @@ export function GoalsPage() {
                     <details className="rounded-xl border p-3">
                       <summary className="cursor-pointer text-xs font-semibold">Plan de lectura · {readingPlan.length} libros</summary>
                       <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
-                        {readingPlan.map((book) => <li key={book}>{book.replace(/^[^:]+:\\s*/, "")}</li>)}
+                        {readingPlan.map((book) => <li key={book}>{book.replace(/^[^:]+:\s*/, "")}</li>)}
                       </ol>
                     </details>
                   )}
