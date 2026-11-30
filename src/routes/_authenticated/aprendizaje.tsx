@@ -159,7 +159,7 @@ function LearningPage(){
   const{data:profile}=useProfile();
   const booksHidden=profile?.hidden_features?.["learning.books"]===true;
   const current=booksHidden&&tab==="books"?"languages":tab;
-  const tabsClass=booksHidden?"grid-cols-4":"grid-cols-5";
+  const tabsClass=booksHidden?"grid-cols-5":"grid-cols-6";
   return <div className="space-y-5 pb-24">
     <GlobalDateHeader/>
     <div className="learning-page-heading">
@@ -169,11 +169,12 @@ function LearningPage(){
     <div className={"learning-page-tabs grid "+tabsClass+" gap-1 rounded-xl border bg-muted/30 p-1"}>
       {!booksHidden&&<button type="button" onClick={()=>setTab("books")} aria-pressed={current==="books"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="books"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Libros</button>}
       <button type="button" onClick={()=>setTab("movies")} aria-pressed={current==="movies"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="movies"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Películas</button>
+      <button type="button" onClick={()=>setTab("series")} aria-pressed={current==="series"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="series"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Series</button>
       <button type="button" onClick={()=>setTab("languages")} aria-pressed={current==="languages"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="languages"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Idiomas</button>
       <button type="button" onClick={()=>setTab("chess")} aria-pressed={current==="chess"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="chess"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>♟ Ajedrez</button>
       <button type="button" onClick={()=>setTab("other")} aria-pressed={current==="other"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="other"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Otros</button>
     </div>
-    {current==="books"?<Books/>:current==="movies"?<MoviesLibrary/>:current==="languages"?<Languages/>:current==="chess"?<ChessDashboard/>:<OtherLearning mode="resources"/>}
+    {current==="books"?<Books/>:current==="movies"?<MoviesLibrary initialKind="movie"/>:current==="series"?<MoviesLibrary initialKind="series"/>:current==="languages"?<Languages/>:current==="chess"?<ChessDashboard/>:<OtherLearning mode="resources"/>}
   </div>;
 }
 export function VideoGamesLibrary(){return <OtherLearning mode="games"/>;}
@@ -199,7 +200,7 @@ function Books(){
   const[publicationYear,setPublicationYear]=useState("");
   const[pages,setPages]=useState("");
   const[targetPages,setTargetPages]=useState("");
-  const books=sortLearningItems((q.data||[]).filter((x:any)=>x.kind==="book"),sessions.data||[],sort);
+  const books=sortLearningItems((q.data||[]).filter((x:any)=>x.kind==="book"&&!isBibleBook(String(x.title||"")),sessions.data||[],sort);
   const deleteBook=async(book:any)=>{
     if(book.cover_path&&!isRemoteLearningCoverPath(String(book.cover_path)))await privateMediaService.removePhoto(String(book.cover_path)).catch(()=>undefined);
     await m.remove.mutateAsync(book.id);
