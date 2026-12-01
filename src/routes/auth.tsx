@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -153,6 +153,11 @@ function AuthPage() {
               Olvidé mi contraseña
             </button>
           )}
+        </div>
+        <div className="mt-8 border-t border-white/10 pt-5 text-center">
+          <Link to="/descargar" className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#edbd59] transition hover:text-[#f5cf7c]">
+            Descargar POS para Android <span aria-hidden="true">↗</span>
+          </Link>
         </div>
       </div>
     </div>
