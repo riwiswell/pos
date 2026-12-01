@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { todayISO } from "@/lib/date";
 import { lastWater, useDoses, useMedicationMutations, useMedications } from "@/hooks/use-medications";
 import { medicationsService } from "@/services/medications.service";
-import { doseLabel, effectiveDueAt, formatGlasses, formatTime12, isOpen, type DoseStatus } from "@/domain/health";
+import { doseLabel, effectiveDueAt, formatGlasses, formatTime12, isOpen, WATER_OPTIONS, type DoseStatus } from "@/domain/health";
 
 const FIRED_KEY = "personal-os:med-fired";
 const WINDOW_MS = 30 * 60_000; // don't notify for doses due more than 30 min ago
@@ -48,6 +48,59 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
   } catch {
     return null;
   }
+}
+
+type MedicationReminderToastProps = {
+  title: string;
+  body: string;
+  initialWater: number;
+  onTake: (glasses: number) => void;
+  onSnooze: () => void;
+  onDismiss: () => void;
+};
+
+function MedicationReminderToast({
+  title,
+  body,
+  initialWater,
+  onTake,
+  onSnooze,
+  onDismiss,
+}: MedicationReminderToastProps) {
+  const [water, setWater] = useState(initialWater);
+
+  return (
+    <div className="w-[min(92vw,390px)] rounded-2xl border border-border bg-background p-4 text-foreground shadow-2xl">
+      <div className="flex items-start gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-lg">💊</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{title}</p>
+          <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{body}</p>
+        </div>
+        <button type="button" aria-label="Cerrar recordatorio" title="Cerrar" onClick={onDismiss}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-lg leading-none text-muted-foreground hover:bg-muted hover:text-foreground">×</button>
+      </div>
+      <label className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+        <span className="font-medium">¿Con cuánta agua la tomaste?</span>
+        <select value={water} onChange={(event) => setWater(Number(event.target.value))}
+          className="h-9 max-w-[150px] rounded-lg border border-input bg-background px-2 text-sm text-foreground">
+          {WATER_OPTIONS.map((value) => (
+            <option key={value} value={value}>{value === 0 ? "Sin agua" : formatGlasses(value)}</option>
+          ))}
+        </select>
+      </label>
+      <div className="mt-3 flex gap-2">
+        <button type="button" onClick={() => onTake(water)}
+          className="min-h-10 flex-1 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+          Sí, la tomé
+        </button>
+        <button type="button" onClick={onSnooze}
+          className="min-h-10 rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">
+          Posponer
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -166,7 +219,7 @@ export function useMedicationReminders() {
       changed = true;
 
       const title = `💊 ${med.name}`;
-      const body = [formatTime12(due), doseLabel(med), `💧 ${formatGlasses(lastWater())}`].filter(Boolean).join("\n");
+      const body = [formatTime12(due), doseLabel(med)].filter(Boolean).join("\n");
       if (getPermission() === "granted") {
         const opts: NotificationOptions & { actions?: { action: string; title: string }[] } = {
           body,
@@ -184,12 +237,27 @@ export function useMedicationReminders() {
           activeNotifications.current.set(dose.id, new Notification(title, opts));
         }
       }
-      const toastId = toast(title, {
-        description: body,
-        duration: 60_000,
-        action: { label: "Tomada", onClick: () => actRef.current({ id: dose.id, status: "taken" }) },
-        cancel: { label: "Posponer", onClick: () => actRef.current({ id: dose.id, status: "snoozed" }) },
-      });
+      const toastId = toast.custom((toastKey) => (
+        <MedicationReminderToast
+          title={title}
+          body={body}
+          initialWater={lastWater()}
+          onTake={(glasses) => {
+            dismissReminder(dose.id);
+            actRef.current({ id: dose.id, status: "taken", water: glasses });
+          }}
+          onSnooze={() => {
+            dismissReminder(dose.id);
+            actRef.current({ id: dose.id, status: "snoozed" });
+          }}
+          onDismiss={() => {
+            toast.dismiss(toastKey);
+            activeToasts.current.delete(dose.id);
+            activeNotifications.current.get(dose.id)?.close();
+            activeNotifications.current.delete(dose.id);
+          }}
+        />
+      ), { duration: 60_000 });
       activeToasts.current.set(dose.id, toastId);
     }
     if (changed) { try { localStorage.setItem(FIRED_KEY, JSON.stringify(fired)); } catch { /* Reminders should still show when Storage is unavailable. */ } }
