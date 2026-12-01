@@ -39,6 +39,7 @@ final class AppUpdater {
     private static final String PREFS = "personal_os_updates";
     private static final String PREF_DOWNLOAD_ID = "download_id";
     private static final String PREF_PENDING_INSTALL = "pending_install";
+    private static final String PREF_PERMISSION_PROMPTED = "install_permission_prompted";
     private static final int UNKNOWN_SOURCES_REQUEST = 4128;
 
     private final Activity activity;
@@ -111,8 +112,24 @@ final class AppUpdater {
 
         if (Build.VERSION.SDK_INT >= 26
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            // The user may grant this permission in Android settings. MainActivity
-            // calls this method again when it resumes.
+            // Ask once. When the user returns from Android settings, MainActivity
+            // calls this method again and the system installer opens automatically.
+            if (!preferences.getBoolean(PREF_PERMISSION_PROMPTED, false)) {
+                preferences.edit().putBoolean(PREF_PERMISSION_PROMPTED, true).apply();
+                try {
+                    Intent settingsIntent = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + activity.getPackageName()));
+                    activity.startActivityForResult(settingsIntent, UNKNOWN_SOURCES_REQUEST);
+                    Toast.makeText(activity,
+                            "Autoriza a Personal OS a instalar actualizaciones y vuelve a la aplicación.",
+                            Toast.LENGTH_LONG).show();
+                } catch (Exception error) {
+                    Toast.makeText(activity,
+                            "Android debe permitir a Personal OS instalar actualizaciones.",
+                            Toast.LENGTH_LONG).show();
+                }
+            }
             return;
         }
 
@@ -282,6 +299,7 @@ final class AppUpdater {
             preferences.edit()
                     .remove(PREF_PENDING_INSTALL)
                     .remove(PREF_DOWNLOAD_ID)
+                    .remove(PREF_PERMISSION_PROMPTED)
                     .apply();
         } catch (Exception error) {
             Toast.makeText(activity,
