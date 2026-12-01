@@ -870,7 +870,7 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
         <div className="min-w-0"><p className="font-semibold">Steam</p><p className="text-xs text-slate-300">Abre tu biblioteca en la aplicación o consulta tu perfil.</p></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href="https://steamcommunity.com/my/games/" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#66c0f4] px-3 text-sm font-semibold text-[#10202e] transition hover:bg-[#8bd0fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Abrir la biblioteca de Steam en la aplicación">
+        <a href="https://steamcommunity.com/profiles/76561199548249989/games/" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#66c0f4] px-3 text-sm font-semibold text-[#10202e] transition hover:bg-[#8bd0fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Abrir la biblioteca de Steam en la aplicación">
           Abrir Steam <ExternalLink className="h-3.5 w-3.5"/>
         </a>
         <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/25 px-3 text-sm font-medium text-white transition hover:bg-white/10">
