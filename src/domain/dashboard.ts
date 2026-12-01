@@ -45,6 +45,8 @@ export const DEFAULT_HOME_DASHBOARD_VISIBLE: HomeDashboardWidgetKey[] = [
   "hydration",
   "agenda",
   "diary",
+  "reading",
+  "games",
 ];
 export const DEFAULT_HOME_DASHBOARD_LAYOUT: HomeDashboardLayout = {
   order: [...DEFAULT_HOME_DASHBOARD_ORDER],
@@ -112,9 +114,14 @@ export function normalizeHomeDashboardLayout(value: unknown): HomeDashboardLayou
     const previousDefaultVisible: HomeDashboardWidgetKey[] = [
       "weather", "habits", "agenda", "hydration", "diary",
     ];
+    const previousSixCardDefault: HomeDashboardWidgetKey[] = [
+      "weather", "habits", "shared-challenges", "hydration", "agenda", "diary",
+    ];
     const wasPreviousDefaultVisible =
-      visible.length === previousDefaultVisible.length &&
-      previousDefaultVisible.every((key) => visible.includes(key));
+      (visible.length === previousDefaultVisible.length &&
+        previousDefaultVisible.every((key) => visible.includes(key))) ||
+      (visible.length === previousSixCardDefault.length &&
+        previousSixCardDefault.every((key) => visible.includes(key)));
     const compactVisible =
       visible.length === HOME_DASHBOARD_WIDGETS.length || wasPreviousDefaultVisible
         ? [...DEFAULT_HOME_DASHBOARD_VISIBLE]
