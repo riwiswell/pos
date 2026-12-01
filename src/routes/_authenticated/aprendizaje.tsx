@@ -18,6 +18,7 @@ import {
   preloadLearningCover,
 } from "@/services/learning-cover.service";
 import { CoverLightbox } from "@/components/learning/CoverLightbox";
+import { requestSteamApi, type SteamAchievementState, type SteamGame } from "@/components/learning/SteamLibraryPanel";
 export const Route=createFileRoute("/_authenticated/aprendizaje")({component:LearningPage});
 const LANGS=[
  {code:"en",name:"Inglés",variants:[["en-US","Estados Unidos","🇺🇸"],["en-GB","Reino Unido","🇬🇧"]]},
@@ -174,6 +175,12 @@ function LearningPage(){
   </div>;
 }
 export function VideoGamesLibrary(){return <OtherLearning mode="games"/>;}
+
+function normalizeGameTitle(value:string){
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
+    .replace(/\b(edition|deluxe|definitive|remastered|remaster|game of the year|goty)\b/g," ")
+    .replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
+}
 
 function isBibleBook(title:string){
   const normalized=title.trim().toLowerCase();
@@ -590,7 +597,7 @@ function plainTextFromRichValue(value: unknown): string {
     .trim();
 }
 
-function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onUpdateSession,onUpdateLegacyTotal,onCompleteGame,hasCompletionReward,minutesPlayed=0,sessionCount=0,recentSessions=[],sessionHistory=[]}:{item:any;onEdit:()=>void;onDelete:()=>Promise<unknown>;onSaveCover:(path:string)=>Promise<unknown>;onRecordSession:(minutes:number,sessionDate?:string,source?:string,progress?:number)=>Promise<unknown>;onUpdateSession:(id:string,patch:Record<string,unknown>)=>Promise<unknown>;onUpdateLegacyTotal:(minutes:number)=>Promise<unknown>;onCompleteGame:()=>Promise<unknown>;hasCompletionReward:boolean;minutesPlayed?:number;sessionCount?:number;recentSessions?:any[];sessionHistory?:any[]}){
+function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onUpdateSession,onUpdateLegacyTotal,onCompleteGame,hasCompletionReward,minutesPlayed=0,sessionCount=0,recentSessions=[],sessionHistory=[],steamGame,steamAchievementState,onLoadSteamAchievements}:{item:any;onEdit:()=>void;onDelete:()=>Promise<unknown>;onSaveCover:(path:string)=>Promise<unknown>;onRecordSession:(minutes:number,sessionDate?:string,source?:string,progress?:number)=>Promise<unknown>;onUpdateSession:(id:string,patch:Record<string,unknown>)=>Promise<unknown>;onUpdateLegacyTotal:(minutes:number)=>Promise<unknown>;onCompleteGame:()=>Promise<unknown>;hasCompletionReward:boolean;minutesPlayed?:number;sessionCount?:number;recentSessions?:any[];sessionHistory?:any[];steamGame?:SteamGame;steamAchievementState?:SteamAchievementState;onLoadSteamAchievements?:(appid:number)=>void}){
   const[uploading,setUploading]=useState(false);
   const[findingCover,setFindingCover]=useState(false);
   const[readyRemoteGameCoverUrl,setReadyRemoteGameCoverUrl]=useState<string|null>(null);
@@ -616,6 +623,13 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const isChess=item.kind==="chess";
   const isGame=item.kind==="video_game"||item.kind==="game";
   const isFinished=isGame&&(hasCompletionReward||item.status==="completed"||Number(item.progress)>=100);
+  const completeGame=async()=>{
+    if(!isGame||isFinished||!window.confirm("¿Confirmas que terminaste \""+item.title+"\"?"))return;
+    setSavingGameCompletion(true);
+    try{await onCompleteGame();toast.success("¡Videojuego terminado! +20 XP y trofeo desbloqueado.");}
+    catch(error){toast.error(error instanceof Error?error.message:"No se pudo registrar el final del juego.");}
+    finally{setSavingGameCompletion(false);}
+  };
   const saveLegacyTotal=async()=>{
     const value=hoursInputToMinutes(legacyTotalInput);
     if(value===null||value>1000000){toast.error("Escribe un tiempo válido en horas (por ejemplo, 10,1).");return;}
@@ -804,11 +818,28 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           <Button size="sm" variant="ghost" disabled={savingSession} onClick={()=>setRecording(false)}>Cancelar</Button>
         </div>:<Button size="sm" variant="outline" className="w-full" onClick={()=>{setSessionDate(todayISO());setSessionSource("chess.com");setSessionProgress(String(item.progress??0));setRecording(true)}}><Clock className="mr-1 h-3.5 w-3.5"/>{isChess?"Registrar tiempo de ajedrez":isGame?"Registrar sesión y avance":"Registrar tiempo jugado"}</Button>}
       </div></details>}</div>}{item.notes&&<p className="mt-1 line-clamp-3 text-xs text-muted-foreground">{plainTextFromRichValue(item.notes)}</p>}
+      {isGame&&!isFinished&&<Button size="sm" variant="outline" className="w-full border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300" disabled={savingGameCompletion} onClick={()=>void completeGame()}>{savingGameCompletion?"Guardando…":"🏆 Marcar juego terminado"}</Button>}
+      {steamGame&&<div className="rounded-xl border border-[#66c0f4]/20 bg-[#66c0f4]/5 px-2.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-[#4b9bc8] dark:text-[#8bd0fa]">Steam</span>
+          <span className="text-muted-foreground">{steamGame.rtime_last_played? "Última partida: "+new Date(steamGame.rtime_last_played*1000).toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}):"Sin última partida registrada"}</span>
+        </div>
+        {Number(steamGame.playtime_2weeks)>0&&<p className="mt-1 text-muted-foreground">Últimas 2 semanas: {(Number(steamGame.playtime_2weeks)/60).toLocaleString("es-CO",{maximumFractionDigits:1})} h</p>}
+        {!steamAchievementState?.data&&!steamAchievementState?.loading&&<Button size="sm" type="button" variant="ghost" className="mt-1 h-7 px-1 text-xs text-[#4b9bc8] hover:bg-[#66c0f4]/10 dark:text-[#8bd0fa]" onClick={()=>onLoadSteamAchievements?.(steamGame.appid)}>Consultar logros de Steam</Button>}
+        {steamAchievementState?.loading&&<p className="mt-1 text-muted-foreground">Consultando logros…</p>}
+        {steamAchievementState?.error&&<p className="mt-1 text-destructive">{steamAchievementState.error}</p>}
+        {steamAchievementState?.data&&!steamAchievementState.data.supported&&<p className="mt-1 text-muted-foreground">{steamAchievementState.data.message||"Este juego no tiene logros publicados en Steam."}</p>}
+        {steamAchievementState?.data?.supported&&<div className="mt-1 space-y-1">
+          <p className="font-medium">{steamAchievementState.data.unlocked||0} de {steamAchievementState.data.total||0} logros · {Math.round(((steamAchievementState.data.unlocked||0)/Math.max(1,steamAchievementState.data.total||0))*100)}%</p>
+          {(steamAchievementState.data.achievements||[]).filter(entry=>entry.achieved).slice(0,3).map(entry=><p key={entry.apiname} className="truncate text-muted-foreground">🏅 {entry.name}</p>)}
+        </div>}
+        {steamAchievementState?.data&&<Button size="sm" type="button" variant="ghost" className="mt-1 h-7 px-1 text-xs text-muted-foreground" onClick={()=>onLoadSteamAchievements?.(steamGame.appid)}>Actualizar logros</Button>}
+      </div>}
+      {isFinished&&isGame&&<p className="rounded-lg bg-emerald-500/10 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">🏆 Juego terminado{hasCompletionReward?" · +20 XP registrados":""}</p>}
       <details className="rounded-lg border border-border/50 p-2">
         <summary className="cursor-pointer text-xs font-medium">Editar ficha y acciones</summary>
         <div className="mt-2 flex flex-wrap gap-1">
           {isGame&&!photoUrl&&<Button size="sm" variant="outline" disabled={findingCover} onClick={()=>void findGameCover()}><Search className="mr-1 h-3.5 w-3.5"/>{findingCover?"Buscando…":"Buscar carátula"}</Button>}
-          {isGame&&!isFinished&&<Button size="sm" variant="outline" disabled={savingGameCompletion} onClick={async()=>{if(!window.confirm("¿Confirmas que terminaste \""+item.title+"\"?"))return;setSavingGameCompletion(true);try{await onCompleteGame();toast.success("¡Videojuego terminado! +20 XP y trofeo desbloqueado.");}catch(error){toast.error(error instanceof Error?error.message:"No se pudo registrar el final del juego.");}finally{setSavingGameCompletion(false);}}}>{savingGameCompletion?"Guardando…":"🏆 Terminé este videojuego · +20 XP"}</Button>}
           <Button size="sm" variant="outline" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5"/>Editar</Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={"Eliminar "+item.title} onClick={()=>void onDelete()}><Trash2 className="h-4 w-4 text-destructive"/></Button>
         </div>
