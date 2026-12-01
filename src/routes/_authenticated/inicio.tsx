@@ -697,7 +697,7 @@ function EmotionQuickCard({ date }: { date: string }) {
     <section className="glass flex min-w-0 flex-col rounded-2xl p-2.5">
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/40 text-2xl" aria-hidden="true">{current?.emoji ?? "🙂"}</span>
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-border/70 bg-muted/40 text-4xl sm:h-24 sm:w-24 sm:text-7xl" aria-hidden="true">{current?.emoji ?? "🙂"}</span>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold leading-tight">Emociones</h2>
             <p className="mt-0.5 truncate text-xs font-medium">{current?.label ?? "Aún sin registrar"}</p>
