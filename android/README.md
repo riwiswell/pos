@@ -22,7 +22,7 @@ No se debe usar la firma de depuración de Gradle para publicar versiones: cambi
 
 1. Genera una clave privada JKS en un equipo seguro y guarda una copia de respaldo cifrada:
    ```bash
-   keytool -genkeypair -v -keystore personalos-release.jks -alias personalos -keyalg RSA -keysize 4096 -validity 10000
+   keytool -genkeypair -v -keystore personalos-release.jks -alias personalos -keyalg RSA -keysize 4096 -validity 10000 -storetype JKS
    ```
 2. Convierte el archivo a Base64:
    - macOS/Linux: `base64 -w 0 personalos-release.jks`
