@@ -237,7 +237,7 @@ export function useMedicationReminders() {
           activeNotifications.current.set(dose.id, new Notification(title, opts));
         }
       }
-      const toastId = toast.custom((toastKey) => (
+      const toastId = toast.custom(() => (
         <MedicationReminderToast
           title={title}
           body={body}
@@ -250,12 +250,7 @@ export function useMedicationReminders() {
             dismissReminder(dose.id);
             actRef.current({ id: dose.id, status: "snoozed" });
           }}
-          onDismiss={() => {
-            toast.dismiss(toastKey);
-            activeToasts.current.delete(dose.id);
-            activeNotifications.current.get(dose.id)?.close();
-            activeNotifications.current.delete(dose.id);
-          }}
+          onDismiss={() => dismissReminder(dose.id)}
         />
       ), { duration: 60_000 });
       activeToasts.current.set(dose.id, toastId);
