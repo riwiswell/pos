@@ -90,7 +90,7 @@ function blockEvent(event: Event) {
  */
 export function UnsavedChangesGuard() {
   const [dirty, setDirty] = useState(false);
-  const dirtyControls = useRef(new Map<EditableControl, { baseline: string; scope: Element }>());
+  const dirtyControls = useRef(new Map<EditableControl, { baseline: string; scope: Element; changedByUser: boolean }>());
   const dirtyRef = useRef(false);
   const pendingSaveScopes = useRef(new Map<Element, SaveAttempt>());
 
@@ -99,7 +99,7 @@ export function UnsavedChangesGuard() {
       if (!control.isConnected) dirtyControls.current.delete(control);
     }
     const next = Array.from(dirtyControls.current).some(
-      ([control, entry]) => controlValue(control) !== entry.baseline,
+      ([control, entry]) => entry.changedByUser && controlValue(control) !== entry.baseline,
     );
     dirtyRef.current = next;
     setDirty((current) => (current === next ? current : next));
@@ -110,7 +110,7 @@ export function UnsavedChangesGuard() {
     refreshDirty();
     return Array.from(dirtyControls.current).some(([control, entry]) => {
       const belongs = scope === document.body || scope.contains(control) || entry.scope === scope;
-      return belongs && controlValue(control) !== entry.baseline;
+      return belongs && entry.changedByUser && controlValue(control) !== entry.baseline;
     });
   };
 
@@ -127,7 +127,7 @@ export function UnsavedChangesGuard() {
   const resetScopeAfterSave = (scope: Element) => {
     for (const [control, entry] of dirtyControls.current) {
       if (scope === document.body || scope.contains(control) || entry.scope === scope) {
-        dirtyControls.current.set(control, { ...entry, baseline: controlValue(control) });
+        dirtyControls.current.set(control, { ...entry, baseline: controlValue(control), changedByUser: false });
       }
     }
     pendingSaveScopes.current.delete(scope);
@@ -165,7 +165,7 @@ export function UnsavedChangesGuard() {
       if (!isEditableControl(event.target)) return;
       const control = event.target;
       if (!dirtyControls.current.has(control)) {
-        dirtyControls.current.set(control, { baseline: controlValue(control), scope: formScope(control) });
+        dirtyControls.current.set(control, { baseline: controlValue(control), scope: formScope(control), changedByUser: false });
       }
       refreshDirty();
     };
@@ -173,9 +173,12 @@ export function UnsavedChangesGuard() {
     const onInput = (event: Event) => {
       if (!isEditableControl(event.target)) return;
       const control = event.target;
-      if (!dirtyControls.current.has(control)) {
-        dirtyControls.current.set(control, { baseline: initialControlValue(control), scope: formScope(control) });
-      }
+      const entry = dirtyControls.current.get(control) ?? {
+        baseline: initialControlValue(control),
+        scope: formScope(control),
+        changedByUser: false,
+      };
+      dirtyControls.current.set(control, { ...entry, changedByUser: true });
       refreshDirty();
     };
 
@@ -187,9 +190,13 @@ export function UnsavedChangesGuard() {
       const toggle = target.closest("[role='checkbox'], [role='switch'], [role='radio']");
       if (toggle instanceof HTMLElement) {
         if (!dirtyControls.current.has(toggle)) {
-          dirtyControls.current.set(toggle, { baseline: controlValue(toggle), scope: formScope(toggle) });
+          dirtyControls.current.set(toggle, { baseline: controlValue(toggle), scope: formScope(toggle), changedByUser: false });
         }
-        window.setTimeout(() => refreshDirty(), 0);
+        window.setTimeout(() => {
+          const entry = dirtyControls.current.get(toggle);
+          if (entry) dirtyControls.current.set(toggle, { ...entry, changedByUser: true });
+          refreshDirty();
+        }, 0);
         return;
       }
 

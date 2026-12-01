@@ -2321,7 +2321,10 @@ html.theme-light[data-skin="simpsons"] {
 }
 html[data-skin="simpsons"] .skin-branding__symbol{background:#F5D84B;border:2px solid #fff;color:#1B3148}
 html[data-skin="simpsons"] .skin-branding__copy strong{letter-spacing:.07em;font-weight:900}
-html[data-skin="simpsons"] .app-shell-main{background-image:radial-gradient(circle,#E6B92E 0 2px,transparent 2.8px);background-size:34px 34px}
+html[data-skin="simpsons"] .app-shell-main{background-image:radial-gradient(circle,rgb(230 185 46 / 12%) 0 1px,transparent 1.8px);background-size:48px 48px}
+html[data-skin="simpsons"] .life-activity-feed{color:var(--card-foreground)}
+html[data-skin="simpsons"] .life-activity-feed .text-muted-foreground{color:color-mix(in oklab,var(--card-foreground) 72%,transparent)!important}
+html[data-skin="simpsons"] .life-activity-feed .text-cyan-500{color:#0E7490!important}
 
 html[data-skin="nba"] {
   --background:#101820;--foreground:#F5F7FA;--surface:#1B2934;--surface-base:#1B2934;--surface-foreground:#F5F7FA;

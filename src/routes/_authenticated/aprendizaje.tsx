@@ -178,8 +178,39 @@ export function VideoGamesLibrary({steamGames=[]}:{steamGames?:SteamGame[]}){ret
 
 function normalizeGameTitle(value:string){
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
-    .replace(/\b(edition|deluxe|definitive|remastered|remaster|game of the year|goty)\b/g," ")
+    .replace(/\b(the|edition|deluxe|definitive|remastered|remaster|game of the year|goty)\b/g," ")
     .replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
+}
+
+function dedupeGameItems(items:any[],sessions:any[]){
+  const groups:any[][]=[];
+  for(const item of items){
+    const key=normalizeGameTitle(String(item.title||""));
+    if(!key){groups.push([item]);continue;}
+    const group=groups.find((entries)=>normalizeGameTitle(String(entries[0]?.title||""))===key);
+    if(group)group.push(item);else groups.push([item]);
+  }
+  return groups.map((group)=>{
+    const score=(item:any)=>{
+      const sessionCount=sessions.filter((entry:any)=>entry.learning_item_id===item.id).length;
+      const hasCustomCover=Boolean(item.cover_path&&!String(item.cover_path).includes("steamstatic.com"));
+      const manualPlatform=Boolean(item.platform&&String(item.platform).toLowerCase()!=="steam");
+      return sessionCount*100+(manualPlatform?30:0)+(item.notes?15:0)+(item.genre?10:0)+(hasCustomCover?8:0)+(Number(item.progress)>0?5:0)+(item.status==="completed"?4:0);
+    };
+    const ranked=[...group].sort((a,b)=>score(b)-score(a)||String(a.created_at||"").localeCompare(String(b.created_at||"")));
+    const winner=ranked[0];
+    return {
+      ...winner,
+      minutes_total:Math.max(0,...group.map((entry:any)=>Number(entry.minutes_total)||0)),
+      progress:Math.max(0,...group.map((entry:any)=>Number(entry.progress)||0)),
+      status:group.some((entry:any)=>entry.status==="completed")?"completed":winner.status,
+      completed_on:group.find((entry:any)=>entry.completed_on)?.completed_on??winner.completed_on,
+      cover_path:winner.cover_path||group.find((entry:any)=>entry.cover_path)?.cover_path||null,
+      genre:winner.genre||group.find((entry:any)=>entry.genre)?.genre||null,
+      notes:winner.notes||group.find((entry:any)=>entry.notes)?.notes||null,
+      platform:winner.platform||group.find((entry:any)=>entry.platform)?.platform||null,
+    };
+  });
 }
 
 function isBibleBook(title:string){
@@ -717,9 +748,9 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     }finally{setUploading(false);element.value="";}
   };
   return <article className="glass flex min-w-0 gap-3 overflow-hidden rounded-2xl p-3">
-    <div className="relative w-[76px] shrink-0">
-      <div className="aspect-[2/3] overflow-hidden rounded-xl border bg-muted shadow-sm">
-        {displayPhotoUrl?<CoverLightbox src={displayPhotoUrl} alt={"Portada de "+item.title} title={item.title} imageClassName="h-full w-full object-cover"/>:
+    <div className={"relative shrink-0 "+(steamGame?"w-[128px]":"w-[76px]")}>
+      <div className={(steamGame?"aspect-[460/215]":"aspect-[2/3]")+" overflow-hidden rounded-xl border bg-muted shadow-sm"}>
+        {displayPhotoUrl?<CoverLightbox src={displayPhotoUrl} alt={"Portada de "+item.title} title={item.title} imageClassName={"h-full w-full "+(steamGame?"object-contain":"object-cover")}/>:
           <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-stone-800 via-slate-800 to-slate-950 p-2 text-center text-white">
             <span className="text-2xl">{kindIcon(item.kind)}</span><span className="line-clamp-4 break-words text-[10px] font-semibold leading-tight">{item.title}</span>
           </div>}
@@ -873,7 +904,8 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
   const isGameItem=(item:any)=>item.kind==="video_game"||item.kind==="game";
   const allItems=(q.data||[]).filter((item:any)=>!["book","language","movie","series"].includes(item.kind));
   const items=allItems.filter((item:any)=>isGames?isGameItem(item):!isGameItem(item)&&item.kind!=="chess"&&!/ajedrez/i.test(String(item.title||"")));
-  const visibleItems=sortLearningItems(isGames?items:items.filter((item:any)=>filter==="all"||item.kind===filter),sessions.data||[],sort);
+  const uniqueGameItems=isGames?dedupeGameItems(items,sessions.data||[]):items;
+  const visibleItems=sortLearningItems(isGames?uniqueGameItems:items.filter((item:any)=>filter==="all"||item.kind===filter),sessions.data||[],sort);
   const steamImportSignature=steamGames.map(game=>String(game.appid)+":"+Math.max(0,Number(game.playtime_forever)||0)).sort().join("|");
   useEffect(()=>{
     if(!isGames||!user?.id||steamGames.length===0||!q.data||q.isLoading||sessions.isLoading)return;
@@ -894,7 +926,7 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
           if(!key)continue;
           const steamMinutes=Math.max(0,Math.round(Number(game.playtime_forever)||0));
           const steamCover="https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/header.jpg";
-          const existing=byTitle.get(key);
+          const existing=byTitle.get(key)??[...byTitle.values()].find((candidate:any)=>normalizeGameTitle(String(candidate.title||""))===key);
           if(existing){
             linkedCount++;
             const itemSessions=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===existing.id);
@@ -942,6 +974,7 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
     }
   };
   const steamByTitle=new Map(steamGames.map(game=>[normalizeGameTitle(game.name),game]));
+  const steamGameForTitle=(title:string)=>steamByTitle.get(normalizeGameTitle(title));
   const resetForm=()=>{setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setEditingId(null);setAdding(false);};
   const startEdit=(item:any)=>{const sessionTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);setTitle(item.title||"");setKind(item.kind==="game"?"video_game":item.kind||"other");setNotes(item.notes||"");setGoalDescription(item.goal_description||"");setGoalDate(item.goal_date||"");setGameProgress(String(item.progress??0));setGameMinutes(minutesToHoursInput(Math.max(sessionTotal,Math.max(0,Number(item.minutes_total)||0))));setPlatform(item.platform||"");setGenre(item.genre||"");setEditingId(item.id);setAdding(true);};
   const saveItem=async()=>{
@@ -1022,13 +1055,15 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
     {visibleItems.length===0&&!q.isError&&<div className="glass rounded-2xl p-4 text-sm text-muted-foreground">{isGames?"Todavía no has agregado videojuegos. Pulsa Agregar para registrar el que estás jugando.":"Todavía no hay elementos en esta categoría. Pulsa Agregar para crear uno."}</div>}
     <div className={isGames?"grid grid-cols-1 gap-3 md:grid-cols-3":"grid grid-cols-1 gap-3 sm:grid-cols-2"}>
       {visibleItems.map((item:any)=>{
-        const itemSessions=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).sort((a:any,b:any)=>String(b.session_date||"").localeCompare(String(a.session_date||""))||String(b.created_at||"").localeCompare(String(a.created_at||"")));
+        const duplicateItems=isGameItem(item)?items.filter((candidate:any)=>isGameItem(candidate)&&normalizeGameTitle(String(candidate.title||""))===normalizeGameTitle(String(item.title||""))):[item];
+        const duplicateIds=new Set(duplicateItems.map((entry:any)=>entry.id));
+        const itemSessions=(sessions.data||[]).filter((entry:any)=>duplicateIds.has(entry.learning_item_id)).sort((a:any,b:any)=>String(b.session_date||"").localeCompare(String(a.session_date||""))||String(b.created_at||"").localeCompare(String(a.created_at||"")));
         const playedSessions=itemSessions.filter((entry:any)=>Number(entry.minutes)>0);
         const previousSessionSum=playedSessions.reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);
-        const storedMinutes=isGameItem(item)?Math.max(0,Number(item.minutes_total)||0):0;
+        const storedMinutes=isGameItem(item)?Math.max(0,...duplicateItems.map((entry:any)=>Number(entry.minutes_total)||0)):0;
         const minutesPlayed=Math.max(previousSessionSum,storedMinutes);
         const hasCompletionReward=itemSessions.some((entry:any)=>entry.activity_type==="game_completion");
-        const steamGame=isGameItem(item)?steamByTitle.get(normalizeGameTitle(String(item.title||""))):undefined;
+        const steamGame=isGameItem(item)?steamGameForTitle(String(item.title||"")):undefined;
         return <OtherLearningCard
           key={item.id} item={item} minutesPlayed={minutesPlayed} sessionCount={playedSessions.length}
           recentSessions={item.kind==="chess"?playedSessions:[]} sessionHistory={isGameItem(item)?playedSessions:[]}
@@ -1038,16 +1073,18 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
           onLoadSteamAchievements={loadSteamAchievements}
           onUpdateSession={async(id:string,patch:Record<string,unknown>)=>{
             const oldEntry=playedSessions.find((entry:any)=>entry.id===id);
-            const oldSum=playedSessions.reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);
+            const owner=duplicateItems.find((entry:any)=>entry.id===oldEntry?.learning_item_id)??item;
+            const ownerSessions=playedSessions.filter((entry:any)=>entry.learning_item_id===owner.id);
+            const oldSum=ownerSessions.reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);
             const nextSum=Math.max(0,oldSum+(Number(patch.minutes??oldEntry?.minutes??0)-Number(oldEntry?.minutes??0)));
-            const currentTotal=Math.max(oldSum,Math.max(0,Number(item.minutes_total)||0));
+            const currentTotal=Math.max(oldSum,Math.max(0,Number(owner.minutes_total)||0));
             await sessionMutation.update.mutateAsync({id,patch});
-            await m.update.mutateAsync({id:item.id,patch:{minutes_total:Math.max(0,currentTotal+(nextSum-oldSum))}});
+            await m.update.mutateAsync({id:owner.id,patch:{minutes_total:Math.max(0,currentTotal+(nextSum-oldSum))}});
           }}
           onUpdateLegacyTotal={(minutes:number)=>m.update.mutateAsync({id:item.id,patch:{minutes_total:minutes}})}
           onEdit={()=>startEdit(item)}
           onRecordSession={async(minutes:number,sessionDate?:string,source?:string,progress?:number)=>{
-            const currentTotal=Math.max(previousSessionSum,Math.max(0,Number(item.minutes_total)||0));
+            const currentTotal=Math.max(previousSessionSum,storedMinutes);
             await sessionMutation.create.mutateAsync({
               user_id:user?.id,learning_item_id:item.id,
               session_date:(item.kind==="chess"||isGameItem(item))&&sessionDate?sessionDate:todayISO(),minutes,
