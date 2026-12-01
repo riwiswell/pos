@@ -2504,3 +2504,46 @@ html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--hydration butt
 html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--hydration button:hover {
   background-color: #FFFDF5 !important;
 }
+
+
+/* Inicio: no reservar tres filas de 15rem para columnas con tarjetas opcionales.
+   Lectura y Juego deben quedar inmediatamente después del contenido real
+   de Hábitos/Bienestar, incluso cuando el usuario oculta algún módulo. */
+@media (min-width: 1200px) {
+  .inicio-dashboard-grid {
+    align-items: start;
+  }
+
+  .inicio-dashboard-column {
+    display: flex;
+    height: auto;
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .875rem;
+  }
+
+  .inicio-dashboard-column > .inicio-widget,
+  .inicio-dashboard-column .inicio-widget--habits > section,
+  .inicio-dashboard-column .inicio-widget--hydration > section,
+  .inicio-dashboard-column .inicio-widget--agenda > section,
+  .inicio-dashboard-column .inicio-widget--diary > section {
+    height: auto;
+    min-height: 0;
+  }
+
+  .inicio-dashboard-column--habits .inicio-widget--habits,
+  .inicio-dashboard-column--habits .inicio-widget--shared-challenges {
+    grid-row: auto;
+  }
+
+  .inicio-dashboard-extras {
+    align-items: start;
+    margin-block-start: 0;
+  }
+
+  .inicio-dashboard-extras .inicio-widget--reading > section,
+  .inicio-dashboard-extras .inicio-widget--games > section {
+    height: auto;
+  }
+}
