@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Personal OS APK
+    name: Build Personal OS Android app
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -59,34 +59,111 @@ jobs:
       - name: Generate launcher icons from POS logo
         run: python android/scripts/generate_launcher_icon.py
 
-      - name: Build APK
-        run: gradle --no-daemon --stacktrace -p android assembleDebug
+      - name: Detect production signing configuration
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.POS_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.POS_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.POS_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.POS_ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Firma de producción aún no configurada. Se ejecutará solo una compilación de prueba; no se publicará un APK actualizable."
+          fi
 
-      - name: Prepare public APK
+      - name: Prepare private release keystore
+        if: steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.POS_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/pos-release.jks"
+          chmod 600 "$RUNNER_TEMP/pos-release.jks"
+          echo "POS_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/pos-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed production APK
+        if: steps.signing.outputs.available == 'true'
+        env:
+          POS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.POS_ANDROID_KEYSTORE_PASSWORD }}
+          POS_ANDROID_KEY_ALIAS: ${{ secrets.POS_ANDROID_KEY_ALIAS }}
+          POS_ANDROID_KEY_PASSWORD: ${{ secrets.POS_ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace -p android assembleDirectRelease bundlePlayRelease
+
+      - name: Build debug smoke-test APK
+        if: steps.signing.outputs.available != 'true'
+        run: gradle --no-daemon --stacktrace -p android assembleDirectDebug bundlePlayDebug
+
+      - name: Prepare APK artifact and release metadata
+        shell: bash
         run: |
           mkdir -p release
-          cp android/app/build/outputs/apk/debug/app-debug.apk release/PersonalOS.apk
+          if [[ "${{ steps.signing.outputs.available }}" == "true" ]]; then
+            cp android/app/build/outputs/apk/direct/release/app-direct-release.apk release/PersonalOS.apk
+            cp android/app/build/outputs/bundle/playRelease/app-play-release.aab release/PersonalOS-Play.aab
+            VERSION_CODE="$GITHUB_RUN_NUMBER"
+            if (( VERSION_CODE < 2 )); then VERSION_CODE=2; fi
+            VERSION_NAME="1.0.$VERSION_CODE"
+            APK_URL="https://github.com/riwiswell/pos/releases/download/android-latest/PersonalOS.apk"
+            APK_SHA256="$(sha256sum release/PersonalOS.apk | cut -d ' ' -f 1)"
+            printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "%s",\n  "sha256": "%s"\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$APK_URL" "$APK_SHA256" > release/latest.json
+          else
+            cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk release/PersonalOS-debug-smoke-test.apk
+            cp android/app/build/outputs/bundle/playDebug/app-play-debug.aab release/PersonalOS-Play-debug-smoke-test.aab
+          fi
 
-      - name: Upload APK artifact
+      - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PersonalOS-Android-APK
-          path: release/PersonalOS.apk
+          name: ${{ steps.signing.outputs.available == 'true' && 'PersonalOS-Android-signed' || 'PersonalOS-Android-debug-smoke-test' }}
+          path: release/*
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish latest APK download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Detect Google Play publishing credentials
+        id: play
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ secrets.PLAY_TRACK }}
+        run: |
+          if [[ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "track=${PLAY_TRACK:-internal}" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::App Bundle listo como artefacto; falta configurar PLAY_SERVICE_ACCOUNT_JSON para publicar automáticamente en Google Play."
+          fi
+
+      - name: Publish App Bundle to Google Play
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true' && steps.play.outputs.available == 'true'
+        uses: r0adkll/upload-google-play@v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.riwiswell.personalos
+          releaseFiles: release/PersonalOS-Play.aab
+          tracks: ${{ steps.play.outputs.track }}
+          releaseName: Personal OS ${{ steps.play.outputs.track }} ${{ github.run_number }}
+          status: completed
+          inAppUpdatePriority: 3
+
+      - name: Publish signed APK and update feed
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
           name: Personal OS para Android
           body: |
-            Instalador Android de Personal OS.
-            
-            Descarga PersonalOS.apk e instálalo en tu teléfono Android.
-            La aplicación abre tu espacio POS en https://pos.riwiswell.workers.dev.
-          files: release/PersonalOS.apk
+            Instalador Android firmado de Personal OS.
+
+            La app comprueba si hay una versión posterior al abrirse. Android mostrará su confirmación para instalarla.
+            El contenido web de POS continúa actualizándose desde el servidor.
+          files: |
+            release/PersonalOS.apk
+            release/PersonalOS-Play.aab
+            release/latest.json
           overwrite_files: true
           make_latest: false
           draft: false
