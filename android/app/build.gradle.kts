@@ -18,6 +18,20 @@ android {
     namespace = "com.riwiswell.personalos"
     compileSdk = 35
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+        }
+        create("play") {
+            dimension = "distribution"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.riwiswell.personalos"
         minSdk = 24
