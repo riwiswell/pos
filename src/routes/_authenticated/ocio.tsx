@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Clapperboard, Gamepad2, Tv, ChessKnight } from "lucide-react";
+import { Clapperboard, Gamepad2, Tv, Brain } from "lucide-react";
 import { GlobalDateHeader } from "@/components/common/GlobalDateHeader";
 import { HelpTip } from "@/components/common/HelpTip";
 import { MoviesLibrary } from "@/components/learning/MoviesLibrary";
@@ -14,7 +14,7 @@ function OcioPage() {
     { key: "movies" as const, label: "Películas", icon: Clapperboard },
     { key: "series" as const, label: "Series", icon: Tv },
     { key: "games" as const, label: "Videojuegos", icon: Gamepad2 },
-    { key: "chess" as const, label: "Ajedrez", icon: ChessKnight },
+    { key: "chess" as const, label: "Ajedrez", icon: Brain },
   ];
   return (
     <div className="space-y-5 pb-24">
