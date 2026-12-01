@@ -6,7 +6,7 @@ type ChatRole="system"|"user"|"assistant";
 type WorkersAiBinding={
  run:(model:string,input:{messages:Array<{role:ChatRole;content:string}>;max_tokens?:number;temperature?:number})=>Promise<unknown>;
 };
-type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
+type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
 type ServerEntry={fetch:(request:Request,env:unknown,ctx:unknown)=>Promise<Response>|Response};
 const ALLOWED_PUSH_HOSTS = [
  "fcm.googleapis.com",
@@ -664,10 +664,96 @@ async function handleLearningCover(request:Request):Promise<Response>{
  }
 }
 
+const STEAM_PROFILE_ID="76561199548249989";
+async function handleSteamLibrary(request:Request,env:Env):Promise<Response>{
+ if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);
+ if(!user)return json({error:"Tu sesión del POS no es válida. Inicia sesión de nuevo."},401);
+ if(!env.STEAM_API_KEY)return json({error:"La clave de Steam no está disponible en el servidor."},503);
+ try{
+  const endpoint=new URL("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/");
+  endpoint.searchParams.set("key",env.STEAM_API_KEY);
+  endpoint.searchParams.set("steamid",STEAM_PROFILE_ID);
+  endpoint.searchParams.set("include_appinfo","1");
+  endpoint.searchParams.set("include_played_free_games","1");
+  endpoint.searchParams.set("format","json");
+  const response=await fetch(endpoint.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+  if(!response.ok)return json({error:"Steam respondió con el estado "+response.status+". Intenta sincronizar de nuevo."},502);
+  const payload=await response.json() as any;
+  const result=payload?.response;
+  if(!result||typeof result.game_count!=="number"||!Array.isArray(result.games)){
+   return json({error:"Steam no entregó tu biblioteca. Comprueba que tu perfil y los detalles de juegos estén configurados como públicos."},403);
+  }
+  const games=result.games.map((game:any)=>({
+   appid:Number(game.appid),name:String(game.name||("Juego "+game.appid)),
+   playtime_forever:Math.max(0,Number(game.playtime_forever)||0),
+   playtime_2weeks:Math.max(0,Number(game.playtime_2weeks)||0),
+   rtime_last_played:Math.max(0,Number(game.rtime_last_played)||0),
+   img_icon_url:typeof game.img_icon_url==="string"?game.img_icon_url:""
+  })).filter((game:any)=>Number.isSafeInteger(game.appid)&&game.appid>0);
+  games.sort((a:any,b:any)=>b.playtime_forever-a.playtime_forever||a.name.localeCompare(b.name));
+  return json({
+   steamId:STEAM_PROFILE_ID,game_count:result.game_count,
+   total_playtime_minutes:games.reduce((sum:number,game:any)=>sum+game.playtime_forever,0),
+   games,fetched_at:new Date().toISOString()
+  });
+ }catch(error){
+  console.error("[steam] library request failed",error instanceof Error?error.message:"unknown error");
+  return json({error:"No fue posible conectar con Steam en este momento."},502);
+ }
+}
+async function handleSteamAchievements(request:Request,env:Env):Promise<Response>{
+ if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);
+ if(!user)return json({error:"Tu sesión del POS no es válida. Inicia sesión de nuevo."},401);
+ if(!env.STEAM_API_KEY)return json({error:"La clave de Steam no está disponible en el servidor."},503);
+ const appid=Number(new URL(request.url).searchParams.get("appid"));
+ if(!Number.isSafeInteger(appid)||appid<1)return json({error:"El identificador del juego no es válido."},400);
+ try{
+  const playerUrl=new URL("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/");
+  playerUrl.searchParams.set("key",env.STEAM_API_KEY);
+  playerUrl.searchParams.set("steamid",STEAM_PROFILE_ID);
+  playerUrl.searchParams.set("appid",String(appid));
+  const playerResponse=await fetch(playerUrl.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+  if(!playerResponse.ok)return json({error:"Steam no pudo consultar los logros de este juego ("+playerResponse.status+")."},502);
+  const playerPayload=await playerResponse.json() as any;
+  const playerStats=playerPayload?.playerstats;
+  if(!playerStats?.success||!Array.isArray(playerStats.achievements)){
+   return json({supported:false,message:"Steam no publica estadísticas o logros consultables para este juego."});
+  }
+  const schemaUrl=new URL("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/");
+  schemaUrl.searchParams.set("key",env.STEAM_API_KEY);
+  schemaUrl.searchParams.set("appid",String(appid));
+  const schemaResponse=await fetch(schemaUrl.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+  const schemaPayload=schemaResponse.ok?await schemaResponse.json() as any:null;
+  const schemaAchievements=Array.isArray(schemaPayload?.game?.availableGameStats?.achievements)?schemaPayload.game.availableGameStats.achievements:[];
+  const schemaByName=new Map(schemaAchievements.map((item:any)=>[String(item.name),item]));
+  const achievements=playerStats.achievements.map((item:any)=>{
+   const definition:any=schemaByName.get(String(item.apiname))||{};
+   const achieved=Number(item.achieved)===1||item.achieved===true;
+   return {
+    apiname:String(item.apiname||""),name:String(definition.displayName||item.name||item.apiname||"Logro"),
+    description:typeof definition.description==="string"?definition.description:"",
+    achieved,unlocktime:Math.max(0,Number(item.unlocktime)||0),
+    icon:typeof (achieved?definition.icon:definition.icongray)==="string"?(achieved?definition.icon:definition.icongray):""
+   };
+  });
+  const unlocked=achievements.filter((item:any)=>item.achieved).length;
+  const total=schemaAchievements.length||achievements.length;
+  achievements.sort((a:any,b:any)=>Number(b.achieved)-Number(a.achieved)||b.unlocktime-a.unlocktime||a.name.localeCompare(b.name));
+  return json({supported:true,unlocked,total,achievements:achievements.slice(0,100)});
+ }catch(error){
+  console.error("[steam] achievements request failed",appid,error instanceof Error?error.message:"unknown error");
+  return json({error:"No fue posible consultar los logros de este juego."},502);
+ }
+}
+
 async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
  const url=new URL(request.url);
  if(url.pathname==="/api/learning-cover-image")return handleLearningCoverImage(request,ctx);
  if(url.pathname==="/api/learning-cover")return handleLearningCover(request);
+ if(url.pathname==="/api/steam/library")return handleSteamLibrary(request,env);
+ if(url.pathname==="/api/steam/achievements")return handleSteamAchievements(request,env);
  if(url.pathname==="/api/chess/profile"&&request.method==="GET"){
   const username="ricardowiswell";
   const headers={Accept:"application/json","User-Agent":"POS-Personal-OS/1.0 (contact: riwiswell@gmail.com)"};

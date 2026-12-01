@@ -5,6 +5,7 @@ import { GlobalDateHeader } from "@/components/common/GlobalDateHeader";
 import { HelpTip } from "@/components/common/HelpTip";
 import { MoviesLibrary } from "@/components/learning/MoviesLibrary";
 import { ChessDashboard, VideoGamesLibrary } from "./aprendizaje";
+import { SteamLibraryPanel } from "@/components/learning/SteamLibraryPanel";
 
 export const Route = createFileRoute("/_authenticated/ocio")({ component: OcioPage });
 
@@ -30,7 +31,7 @@ function OcioPage() {
           </button>
         ))}
       </div>
-      {tab === "movies" ? <MoviesLibrary initialKind="movie" /> : tab === "series" ? <MoviesLibrary initialKind="series" /> : tab === "games" ? <VideoGamesLibrary /> : <ChessDashboard />}
+      {tab === "movies" ? <MoviesLibrary initialKind="movie" /> : tab === "series" ? <MoviesLibrary initialKind="series" /> : tab === "games" ? <><SteamLibraryPanel /><VideoGamesLibrary /></> : <ChessDashboard />}
     </div>
   );
 }
