@@ -838,7 +838,6 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
         </div>}
         {steamAchievementState?.data&&<Button size="sm" type="button" variant="ghost" className="mt-1 h-7 px-1 text-xs text-muted-foreground" onClick={()=>onLoadSteamAchievements?.(steamGame.appid)}>Actualizar logros</Button>}
       </div>}
-      {isFinished&&isGame&&<p className="rounded-lg bg-emerald-500/10 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">🏆 Juego terminado{hasCompletionReward?" · +20 XP registrados":""}</p>}
       <details className="rounded-lg border border-border/50 p-2">
         <summary className="cursor-pointer text-xs font-medium">Editar ficha y acciones</summary>
         <div className="mt-2 flex flex-wrap gap-1">
