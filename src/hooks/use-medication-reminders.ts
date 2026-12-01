@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -185,27 +186,25 @@ export function useMedicationReminders() {
           activeNotifications.current.set(dose.id, new Notification(title, opts));
         }
       }
-      const toastId = toast.custom((toastId) => (
-        <MedicationReminderToast
-          title={title}
-          description={[formatTime12(due), doseLabel(med)].filter(Boolean).join(" · ")}
-          initialWater={Number(dose.water_glasses ?? lastWater())}
-          onClose={() => {
-            toast.dismiss(toastId);
-            activeToasts.current.delete(dose.id);
-          }}
-          onTaken={async (water) => {
-            await setStatus.mutateAsync({ id: dose.id, status: "taken", water });
-            toast.dismiss(toastId);
-            toast.success(`${med.name}: toma registrada con ${formatWaterGlassOption(water)}.`);
-          }}
-          onSnooze={async () => {
-            await setStatus.mutateAsync({ id: dose.id, status: "snoozed" });
-            toast.dismiss(toastId);
-            toast.success(`${med.name}: recordatorio pospuesto 10 minutos.`);
-          }}
-        />
-      ), { duration: 60_000 });
+      const toastId = toast.custom((toastId) => createElement(MedicationReminderToast, {
+        title,
+        description: [formatTime12(due), doseLabel(med)].filter(Boolean).join(" · "),
+        initialWater: Number(dose.water_glasses ?? lastWater()),
+        onClose: () => {
+          toast.dismiss(toastId);
+          activeToasts.current.delete(dose.id);
+        },
+        onTaken: async (water) => {
+          await setStatus.mutateAsync({ id: dose.id, status: "taken", water });
+          toast.dismiss(toastId);
+          toast.success(`${med.name}: toma registrada con ${formatWaterGlassOption(water)}.`);
+        },
+        onSnooze: async () => {
+          await setStatus.mutateAsync({ id: dose.id, status: "snoozed" });
+          toast.dismiss(toastId);
+          toast.success(`${med.name}: recordatorio pospuesto 10 minutos.`);
+        },
+      }), { duration: 60_000 });
       activeToasts.current.set(dose.id, toastId);
     }
     if (changed) { try { localStorage.setItem(FIRED_KEY, JSON.stringify(fired)); } catch { /* Reminders should still show when Storage is unavailable. */ } }
