@@ -27,7 +27,7 @@ type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void>; userChoic
 
 const STORAGE_KEY = "personal-os:sidebar-collapsed";
 const LEGACY_ORGANIZATION_KEYS = ["habitos", "planeador", "trabajo"];
-const LEGACY_DEFAULT_MODULE_ORDER = ["inicio","habitos","planeador","salud","finanzas","diario","alarmas","vida","aprendizaje","relaciones","trabajo","espiritualidad","ia","gamificacion","perfil"];
+const LEGACY_DEFAULT_MODULE_ORDER = ["inicio","habitos","planeador","salud","finanzas","diario","alarmas","vida","aprendizaje","ocio","relaciones","trabajo","espiritualidad","ia","gamificacion","perfil"];
 function isMenuModuleHidden(key: string, hidden: string[]) {
   if (key === "organizacion") {
     return hidden.includes("organizacion") || LEGACY_ORGANIZATION_KEYS.every((legacyKey) => hidden.includes(legacyKey));
