@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { SteamGame } from "@/components/learning/SteamLibraryPanel";
 import { createFileRoute } from "@tanstack/react-router";
 import { Clapperboard, Gamepad2, Tv, Brain } from "lucide-react";
 import { GlobalDateHeader } from "@/components/common/GlobalDateHeader";
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/_authenticated/ocio")({ component: OcioPa
 
 function OcioPage() {
   const [tab, setTab] = useState<"movies" | "series" | "games" | "chess">("movies");
+  const [steamGames, setSteamGames] = useState<SteamGame[]>([]);
   const tabs = [
     { key: "movies" as const, label: "Películas", icon: Clapperboard },
     { key: "series" as const, label: "Series", icon: Tv },
@@ -31,7 +33,7 @@ function OcioPage() {
           </button>
         ))}
       </div>
-      {tab === "movies" ? <MoviesLibrary initialKind="movie" /> : tab === "series" ? <MoviesLibrary initialKind="series" /> : tab === "games" ? <><SteamLibraryPanel /><VideoGamesLibrary /></> : <ChessDashboard />}
+      {tab === "movies" ? <MoviesLibrary initialKind="movie" /> : tab === "series" ? <MoviesLibrary initialKind="series" /> : tab === "games" ? <><SteamLibraryPanel onLibraryLoaded={setSteamGames} /><VideoGamesLibrary steamGames={steamGames} /></> : <ChessDashboard />}
     </div>
   );
 }
