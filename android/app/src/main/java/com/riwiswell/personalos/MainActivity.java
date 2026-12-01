@@ -5,24 +5,27 @@ import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Insets;
-import android.os.Build;
-import android.view.WindowInsets;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.webkit.URLUtil;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 public class MainActivity extends Activity {
     private static final String HOME_URL = "https://pos.riwiswell.workers.dev/";
@@ -34,23 +37,47 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Color.rgb(8, 13, 24));
-        getWindow().setNavigationBarColor(Color.rgb(8, 13, 24));
-        getWindow().getDecorView().setSystemUiVisibility(0);
+
+        // Android 15 enforces edge-to-edge for apps targeting API 35.
+        // Keep the immersive full-window background, but reserve system bars
+        // and cutouts so the actual POS interface never sits behind them.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+
+        WindowInsetsControllerCompat systemBars =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        systemBars.setAppearanceLightStatusBars(false);
+        systemBars.setAppearanceLightNavigationBars(false);
+
+        FrameLayout contentRoot = new FrameLayout(this);
+        contentRoot.setBackgroundColor(Color.rgb(8, 13, 24));
 
         webView = new WebView(this);
+        webView.setBackgroundColor(Color.rgb(8, 13, 24));
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        // Apply insets to the outer container, not to the WebView's own
+        // drawing surface. This moves the whole web viewport below the clock,
+        // signal, camera cutout and navigation area on all supported Androids.
+        ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (view, insets) -> {
+            Insets safeArea = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout()
+            );
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            view.setPadding(
+                    safeArea.left,
+                    safeArea.top,
+                    safeArea.right,
+                    Math.max(safeArea.bottom, ime.bottom)
+            );
+            return insets;
+        });
+
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
-        webView.setBackgroundColor(Color.rgb(8, 13, 24));
-        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            webView.setOnApplyWindowInsetsListener((view, insets) -> {
-                Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return insets;
-            });
-        }
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -92,7 +119,11 @@ public class MainActivity extends Activity {
                     return true;
                 } catch (ActivityNotFoundException error) {
                     uploadCallback = null;
-                    Toast.makeText(MainActivity.this, "No se encontró una aplicación para seleccionar archivos.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(
+                            MainActivity.this,
+                            "No se encontró una aplicación para seleccionar archivos.",
+                            Toast.LENGTH_LONG
+                    ).show();
                     return false;
                 }
             }
@@ -100,7 +131,13 @@ public class MainActivity extends Activity {
 
         webView.setDownloadListener(new DownloadListener() {
             @Override
-            public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
+            public void onDownloadStart(
+                    String url,
+                    String userAgent,
+                    String contentDisposition,
+                    String mimetype,
+                    long contentLength
+            ) {
                 try {
                     DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
                     String cookies = CookieManager.getInstance().getCookie(url);
@@ -109,26 +146,48 @@ public class MainActivity extends Activity {
                     request.setMimeType(mimetype);
                     request.setTitle("Descarga de Personal OS");
                     request.setDescription("Descargando archivo…");
-                    request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    request.setNotificationVisibility(
+                            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    );
                     String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
                     request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
                     DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
                     manager.enqueue(request);
-                    Toast.makeText(MainActivity.this, "Descarga iniciada.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(thisActivity(), "Descarga iniciada.", Toast.LENGTH_SHORT).show();
                 } catch (Exception error) {
-                    Toast.makeText(MainActivity.this, "No se pudo iniciar la descarga.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(
+                            MainActivity.this,
+                            "No se pudo iniciar la descarga.",
+                            Toast.LENGTH_LONG
+                    ).show();
                 }
             }
         });
 
-        setContentView(webView);
+        contentRoot.addView(
+                webView,
+                new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                )
+        );
+        setContentView(contentRoot);
+        ViewCompat.requestApplyInsets(contentRoot);
+
         if (savedInstanceState != null) {
             Bundle state = savedInstanceState.getBundle("webview_state");
-            if (state != null) webView.restoreState(state);
-            else webView.loadUrl(HOME_URL);
+            if (state != null) {
+                webView.restoreState(state);
+            } else {
+                webView.loadUrl(HOME_URL);
+            }
         } else {
             webView.loadUrl(HOME_URL);
         }
+    }
+
+    private Activity thisActivity() {
+        return this;
     }
 
     private boolean routeUrl(Uri uri) {
@@ -144,7 +203,11 @@ public class MainActivity extends Activity {
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             startActivity(intent);
         } catch (ActivityNotFoundException ignored) {
-            Toast.makeText(this, "No hay una aplicación disponible para abrir este enlace.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(
+                    this,
+                    "No hay una aplicación disponible para abrir este enlace.",
+                    Toast.LENGTH_SHORT
+            ).show();
         }
         return true;
     }
