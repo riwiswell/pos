@@ -46,6 +46,20 @@ No se debe usar la firma de depuración de Gradle para publicar versiones: cambi
 
 La misma clave firma el APK directo y actúa como clave de carga para el App Bundle. En Play Console, activa **Play App Signing** y registra esta clave como upload key. Google Play administra la clave final con la que firma los APK que distribuye a los usuarios.
 
+## Publicación automática en Google Play
+
+Para que GitHub publique cada nueva versión en Play Console sin subir el AAB a mano:
+
+1. Crea la ficha de Personal OS en Play Console y realiza la **primera carga manual** del App Bundle para registrar el paquete `com.riwiswell.personalos`. Completa los requisitos de la cuenta y del listado de tienda.
+2. Habilita **Google Play Android Developer API** en un proyecto de Google Cloud.
+3. Crea una cuenta de servicio y genera una clave JSON.
+4. En Play Console, invita el correo de esa cuenta de servicio en **Usuarios y permisos** y dale acceso a Personal OS con permisos para administrar versiones en la pista elegida.
+5. En los secretos de GitHub, agrega:
+   - `PLAY_SERVICE_ACCOUNT_JSON`: contenido completo del archivo JSON de la cuenta de servicio.
+   - `PLAY_TRACK`: `internal` para pruebas iniciales. Cuando la app esté validada y preparada para producción, cambia el valor a `production`.
+
+Cuando `PLAY_SERVICE_ACCOUNT_JSON` está configurado, cada cambio Android que llegue a `main` compila el App Bundle y lo carga a la pista configurada. La pista predeterminada es `internal`; así no se publica de inmediato a todos los usuarios. La primera carga y la configuración de Play Console siguen requiriendo intervención de un administrador.
+
 Cuando esos secretos no estén disponibles, el workflow compila variantes de prueba, pero no publica ni reemplaza el APK público. Con los secretos configurados compila el APK directo firmado, el App Bundle para Play y metadatos de versión. El `versionCode` aumenta con cada ejecución del workflow.
 
 ## Migración inicial
