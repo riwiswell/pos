@@ -174,7 +174,7 @@ function LearningPage(){
     {current==="books"?<Books/>:current==="languages"?<Languages/>:<OtherLearning mode="resources"/>}
   </div>;
 }
-export function VideoGamesLibrary(){return <OtherLearning mode="games"/>;}
+export function VideoGamesLibrary({steamGames=[]}:{steamGames?:SteamGame[]}){return <OtherLearning mode="games" steamGames={steamGames}/>;}
 
 function normalizeGameTitle(value:string){
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
@@ -268,6 +268,9 @@ function Books(){
           notes={bookNotes}
           coverPath={book.cover_path||null}
           hasCompletionReward={hasCompletionReward}
+          steamGame={steamGame}
+          steamAchievementState={steamGame?steamAchievementStates[steamGame.appid]:undefined}
+          onLoadSteamAchievements={loadSteamAchievements}
           onSave={(patch:any)=>m.update.mutateAsync({id:book.id,patch})}
           onRecordSession={(minutes:number)=>sessionMutation.create.mutateAsync({user_id:user?.id,learning_item_id:book.id,session_date:date,minutes,activity_type:"reading",notes:"Lectura: "+book.title})}
           onCompleteReward={()=>sessionMutation.create.mutateAsync({user_id:user?.id,learning_item_id:book.id,session_date:date,minutes:0,activity_type:"book_completion",notes:"Libro terminado: "+book.title})}
@@ -848,7 +851,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     </div>
   </article>;
 }
-function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
+function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"games";steamGames?:SteamGame[]}){
   const q=useLGList("learning_items");
   const sessions=useLGList("learning_sessions","session_date");
   const m=useLGMutations("learning_items");
@@ -868,10 +871,80 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
   const[platform,setPlatform]=useState("");
   const[genre,setGenre]=useState("");
   const[filter,setFilter]=useState("all");
+  const[steamAchievementStates,setSteamAchievementStates]=useState<Record<number,SteamAchievementState>>({});
+  const steamImportInFlightRef=useRef<string|null>(null);
+  const steamImportCompletedRef=useRef<string|null>(null);
   const isGameItem=(item:any)=>item.kind==="video_game"||item.kind==="game";
   const allItems=(q.data||[]).filter((item:any)=>!["book","language","movie","series"].includes(item.kind));
   const items=allItems.filter((item:any)=>isGames?isGameItem(item):!isGameItem(item)&&item.kind!=="chess"&&!/ajedrez/i.test(String(item.title||"")));
   const visibleItems=sortLearningItems(isGames?items:items.filter((item:any)=>filter==="all"||item.kind===filter),sessions.data||[],sort);
+  const steamImportSignature=steamGames.map(game=>String(game.appid)+":"+Math.max(0,Number(game.playtime_forever)||0)).sort().join("|");
+  useEffect(()=>{
+    if(!isGames||!user?.id||steamGames.length===0||!q.data||q.isLoading||sessions.isLoading)return;
+    if(steamImportCompletedRef.current===steamImportSignature||steamImportInFlightRef.current===steamImportSignature)return;
+    steamImportInFlightRef.current=steamImportSignature;
+    void (async()=>{
+      let createdCount=0,linkedCount=0,updatedCount=0;
+      const byTitle=new Map<string,any>();
+      for(const item of (q.data||[]).filter((entry:any)=>entry.kind==="video_game"||entry.kind==="game")){
+        const key=normalizeGameTitle(String(item.title||""));
+        if(key&&!byTitle.has(key))byTitle.set(key,item);
+      }
+      try{
+        for(const game of steamGames){
+          const key=normalizeGameTitle(String(game.name||""));
+          if(!key)continue;
+          const steamMinutes=Math.max(0,Math.round(Number(game.playtime_forever)||0));
+          const steamCover="https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/header.jpg";
+          const existing=byTitle.get(key);
+          if(existing){
+            linkedCount++;
+            const itemSessions=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===existing.id);
+            const sessionTotal=itemSessions.reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);
+            const storedTotal=Math.max(0,Number(existing.minutes_total)||0);
+            const nextTotal=Math.max(storedTotal,sessionTotal,steamMinutes);
+            const patch:Record<string,unknown>={};
+            if(nextTotal>storedTotal)patch.minutes_total=nextTotal;
+            if(!existing.cover_path)patch.cover_path=steamCover;
+            if(!existing.platform)patch.platform="Steam";
+            if(Object.keys(patch).length){
+              await m.update.mutateAsync({id:existing.id,patch});
+              Object.assign(existing,patch);
+              updatedCount++;
+            }
+          }else{
+            const created=await m.create.mutateAsync({
+              user_id:user.id,title:String(game.name),kind:"video_game",notes:null,status:"active",
+              progress:0,minutes_total:steamMinutes,platform:"Steam",genre:null,cover_path:steamCover
+            });
+            const inserted=created&&typeof created==="object"?created:{title:game.name,kind:"video_game",minutes_total:steamMinutes,platform:"Steam",cover_path:steamCover};
+            byTitle.set(key,inserted);
+            createdCount++;
+          }
+        }
+        steamImportCompletedRef.current=steamImportSignature;
+        if(createdCount||updatedCount){
+          toast.success("Steam integrado: "+createdCount+" juegos nuevos, "+linkedCount+" vinculados a tus registros manuales.");
+        }else{
+          toast.info("Steam sincronizado: "+linkedCount+" juegos ya estaban en tu biblioteca.");
+        }
+      }catch(error){
+        toast.error(error instanceof Error?"No se pudo integrar toda la biblioteca: "+error.message:"No se pudo integrar toda la biblioteca de Steam.");
+      }finally{
+        steamImportInFlightRef.current=null;
+      }
+    })();
+  },[isGames,user?.id,steamGames,steamImportSignature,q.data,q.isLoading,sessions.data,sessions.isLoading]);
+  const loadSteamAchievements=async(appid:number)=>{
+    setSteamAchievementStates(current=>({...current,[appid]:{...current[appid],loading:true,error:undefined}}));
+    try{
+      const data=await requestSteamApi<import("@/components/learning/SteamLibraryPanel").SteamAchievementsResponse>("/api/steam/achievements?appid="+encodeURIComponent(String(appid)));
+      setSteamAchievementStates(current=>({...current,[appid]:{data}}));
+    }catch(error){
+      setSteamAchievementStates(current=>({...current,[appid]:{error:error instanceof Error?error.message:"No se pudieron consultar los logros."}}));
+    }
+  };
+  const steamByTitle=new Map(steamGames.map(game=>[normalizeGameTitle(game.name),game]));
   const resetForm=()=>{setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setEditingId(null);setAdding(false);};
   const startEdit=(item:any)=>{const sessionTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);setTitle(item.title||"");setKind(item.kind==="game"?"video_game":item.kind||"other");setNotes(item.notes||"");setGoalDescription(item.goal_description||"");setGoalDate(item.goal_date||"");setGameProgress(String(item.progress??0));setGameMinutes(minutesToHoursInput(Math.max(sessionTotal,Math.max(0,Number(item.minutes_total)||0))));setPlatform(item.platform||"");setGenre(item.genre||"");setEditingId(item.id);setAdding(true);};
   const saveItem=async()=>{
@@ -958,6 +1031,7 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
         const storedMinutes=isGameItem(item)?Math.max(0,Number(item.minutes_total)||0):0;
         const minutesPlayed=Math.max(previousSessionSum,storedMinutes);
         const hasCompletionReward=itemSessions.some((entry:any)=>entry.activity_type==="game_completion");
+        const steamGame=isGameItem(item)?steamByTitle.get(normalizeGameTitle(String(item.title||""))):undefined;
         return <OtherLearningCard
           key={item.id} item={item} minutesPlayed={minutesPlayed} sessionCount={playedSessions.length}
           recentSessions={item.kind==="chess"?playedSessions:[]} sessionHistory={isGameItem(item)?playedSessions:[]}
