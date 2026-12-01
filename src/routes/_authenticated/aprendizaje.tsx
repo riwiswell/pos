@@ -186,14 +186,14 @@ function dedupeGameItems(items:any[],sessions:any[]){
   const groups:any[][]=[];
   for(const item of items){
     const key=normalizeGameTitle(String(item.title||""));
-    if(!key)continue;
+    if(!key){groups.push([item]);continue;}
     const group=groups.find((entries)=>normalizeGameTitle(String(entries[0]?.title||""))===key);
     if(group)group.push(item);else groups.push([item]);
   }
   return groups.map((group)=>{
     const score=(item:any)=>{
       const sessionCount=sessions.filter((entry:any)=>entry.learning_item_id===item.id).length;
-      const hasCustomCover=Boolean(item.cover_path&&!/^https?:\\/\\/cdn\\.akamai\\.steamstatic\\.com/i.test(String(item.cover_path)));
+      const hasCustomCover=Boolean(item.cover_path&&!String(item.cover_path).includes("steamstatic.com"));
       const manualPlatform=Boolean(item.platform&&String(item.platform).toLowerCase()!=="steam");
       return sessionCount*100+(manualPlatform?30:0)+(item.notes?15:0)+(item.genre?10:0)+(hasCustomCover?8:0)+(Number(item.progress)>0?5:0)+(item.status==="completed"?4:0);
     };
