@@ -268,9 +268,6 @@ function Books(){
           notes={bookNotes}
           coverPath={book.cover_path||null}
           hasCompletionReward={hasCompletionReward}
-          steamGame={steamGame}
-          steamAchievementState={steamGame?steamAchievementStates[steamGame.appid]:undefined}
-          onLoadSteamAchievements={loadSteamAchievements}
           onSave={(patch:any)=>m.update.mutateAsync({id:book.id,patch})}
           onRecordSession={(minutes:number)=>sessionMutation.create.mutateAsync({user_id:user?.id,learning_item_id:book.id,session_date:date,minutes,activity_type:"reading",notes:"Lectura: "+book.title})}
           onCompleteReward={()=>sessionMutation.create.mutateAsync({user_id:user?.id,learning_item_id:book.id,session_date:date,minutes:0,activity_type:"book_completion",notes:"Libro terminado: "+book.title})}
@@ -1036,6 +1033,9 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
           key={item.id} item={item} minutesPlayed={minutesPlayed} sessionCount={playedSessions.length}
           recentSessions={item.kind==="chess"?playedSessions:[]} sessionHistory={isGameItem(item)?playedSessions:[]}
           hasCompletionReward={hasCompletionReward}
+          steamGame={steamGame}
+          steamAchievementState={steamGame?steamAchievementStates[steamGame.appid]:undefined}
+          onLoadSteamAchievements={loadSteamAchievements}
           onUpdateSession={async(id:string,patch:Record<string,unknown>)=>{
             const oldEntry=playedSessions.find((entry:any)=>entry.id===id);
             const oldSum=playedSessions.reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);
