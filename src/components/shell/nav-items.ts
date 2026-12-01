@@ -24,9 +24,9 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/salud", label: "Salud", icon: HeartPulse, key: "salud", helpKey: "health" },
   { to: "/diario", label: "Diario", icon: BookOpen, key: "diario", helpKey: "journal" },
   { to: "/emociones", label: "Emociones", icon: Heart, key: "emociones", helpKey: "life" },
+  { to: "/ocio", label: "Ocio", icon: Gamepad2, key: "ocio", helpKey: "learning" },
   { to: "/vida", label: "Vida", icon: ListTodo, key: "vida", helpKey: "life" },
   { to: "/aprendizaje", label: "Aprendizaje", icon: Languages, key: "aprendizaje", helpKey: "learning" },
-  { to: "/ocio", label: "Ocio", icon: Gamepad2, key: "ocio", helpKey: "learning" },
   { to: "/relaciones", label: "Relaciones", icon: HeartHandshake, key: "relaciones", helpKey: "relationships" },
   { to: "/espiritualidad", label: "Espiritualidad", icon: Church, key: "espiritualidad", helpKey: "spirituality" },
   { to: "/gamificacion", label: "Gamificación", icon: Trophy, key: "gamificacion", helpKey: "gamification" },
@@ -65,6 +65,12 @@ export const DESKTOP_NAV_GROUPS: NavGroup[] = [
     items: [nav("salud"), nav("diario"), nav("emociones")],
   },
   {
+    key: "ocio",
+    label: "Ocio",
+    icon: Gamepad2,
+    items: [nav("ocio")],
+  },
+  {
     key: "vida",
     label: "Vida y relaciones",
     icon: HeartHandshake,
@@ -75,11 +81,5 @@ export const DESKTOP_NAV_GROUPS: NavGroup[] = [
     label: "Aprendizaje y progreso",
     icon: BookOpen,
     items: [nav("aprendizaje"), nav("gamificacion")],
-  },
-  {
-    key: "ocio",
-    label: "Ocio",
-    icon: Gamepad2,
-    items: [nav("ocio")],
   },
 ];
