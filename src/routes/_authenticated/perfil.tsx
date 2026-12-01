@@ -419,7 +419,7 @@ function ProfilePage() {
                 <Button size="sm" className="skin-library-action" variant={skin === option.id ? "secondary" : "default"} onClick={() => setSkin(option.id)}>
                   {skin === option.id ? "Instalado" : "Instalar"}
                 </Button>
-                <Button size="sm" className="skin-library-action" variant="outline" onClick={() => downloadSkin(option)}>
+                <Button size="sm" className="skin-library-action skin-library-download" variant="outline" onClick={() => downloadSkin(option)}>
                   <Download className="mr-1 h-3.5 w-3.5" /> Descargar
                 </Button>
               </div>

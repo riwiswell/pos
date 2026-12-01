@@ -11,12 +11,12 @@ import { SteamLibraryPanel } from "@/components/learning/SteamLibraryPanel";
 export const Route = createFileRoute("/_authenticated/ocio")({ component: OcioPage });
 
 function OcioPage() {
-  const [tab, setTab] = useState<"movies" | "series" | "games" | "chess">("movies");
+  const [tab, setTab] = useState<"movies" | "series" | "games" | "chess">("games");
   const [steamGames, setSteamGames] = useState<SteamGame[]>([]);
   const tabs = [
+    { key: "games" as const, label: "Videojuegos", icon: Gamepad2 },
     { key: "movies" as const, label: "Películas", icon: Clapperboard },
     { key: "series" as const, label: "Series", icon: Tv },
-    { key: "games" as const, label: "Videojuegos", icon: Gamepad2 },
     { key: "chess" as const, label: "Ajedrez", icon: Brain },
   ];
   return (

@@ -177,9 +177,18 @@ function LearningPage(){
 export function VideoGamesLibrary({steamGames=[]}:{steamGames?:SteamGame[]}){return <OtherLearning mode="games" steamGames={steamGames}/>;}
 
 function normalizeGameTitle(value:string){
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
+  const normalized=value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
     .replace(/\b(the|edition|deluxe|definitive|remastered|remaster|game of the year|goty)\b/g," ")
     .replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
+
+  // Known aliases that refer to the same LEGO Batman releases.
+  if (["lego batman", "lego batman videogame", "lego batman video game"].includes(normalized)) {
+    return "lego batman";
+  }
+  if (["lego batman 2 superheroes", "lego batman 2 dc superheroes", "lego batman 2 dc super heroes"].includes(normalized)) {
+    return "lego batman 2 dc super heroes";
+  }
+  return normalized;
 }
 
 function dedupeGameItems(items:any[],sessions:any[]){
@@ -722,6 +731,11 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     return ()=>{cancelled=true;};
   },[remoteCover,photoUrl]);
   const displayPhotoUrl=remoteCover?(readyRemoteGameCoverUrl===photoUrl?photoUrl:undefined):photoUrl;
+  const hasCustomCover=Boolean(path&&!String(path).includes("steamstatic.com"));
+  const steamHeaderUrl=steamGame?"https://cdn.akamai.steamstatic.com/steam/apps/"+steamGame.appid+"/header.jpg":undefined;
+  const steamPosterUrl=steamGame&&!hasCustomCover?"https://cdn.akamai.steamstatic.com/steam/apps/"+steamGame.appid+"/library_600x900_2x.jpg":undefined;
+  const cardCoverUrl=hasCustomCover?displayPhotoUrl:steamPosterUrl||displayPhotoUrl;
+  const fallbackCoverUrl=steamPosterUrl?(displayPhotoUrl||steamHeaderUrl):undefined;
   const findGameCover=async()=>{
     setFindingCover(true);
     try{
@@ -748,9 +762,9 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     }finally{setUploading(false);element.value="";}
   };
   return <article className="glass flex min-w-0 gap-3 overflow-hidden rounded-2xl p-3">
-    <div className={"relative shrink-0 "+(steamGame?"w-[128px]":"w-[76px]")}>
-      <div className={(steamGame?"aspect-[460/215]":"aspect-[2/3]")+" overflow-hidden rounded-xl border bg-muted shadow-sm"}>
-        {displayPhotoUrl?<CoverLightbox src={displayPhotoUrl} alt={"Portada de "+item.title} title={item.title} imageClassName={"h-full w-full "+(steamGame?"object-contain":"object-cover")}/>:
+    <div className="relative w-[76px] shrink-0">
+      <div className="aspect-[2/3] overflow-hidden rounded-xl border bg-muted shadow-sm">
+        {cardCoverUrl?<CoverLightbox src={cardCoverUrl} fallbackSrc={fallbackCoverUrl} alt={"Portada de "+item.title} title={item.title} imageClassName={"h-full w-full "+(steamPosterUrl?"object-contain":"object-cover")}/>:
           <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-stone-800 via-slate-800 to-slate-950 p-2 text-center text-white">
             <span className="text-2xl">{kindIcon(item.kind)}</span><span className="line-clamp-4 break-words text-[10px] font-semibold leading-tight">{item.title}</span>
           </div>}
@@ -925,7 +939,7 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
           const key=normalizeGameTitle(String(game.name||""));
           if(!key)continue;
           const steamMinutes=Math.max(0,Math.round(Number(game.playtime_forever)||0));
-          const steamCover="https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/header.jpg";
+          const steamCover="https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/library_600x900_2x.jpg";
           const existing=byTitle.get(key)??[...byTitle.values()].find((candidate:any)=>normalizeGameTitle(String(candidate.title||""))===key);
           if(existing){
             linkedCount++;
