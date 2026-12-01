@@ -902,6 +902,10 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
   const isGames=mode==="games";
   const[adding,setAdding]=useState(false);
   const[editingId,setEditingId]=useState<string|null>(null);
+  const editFormRef=useRef<HTMLDivElement|null>(null);
+  useEffect(()=>{
+    if(adding&&editingId)editFormRef.current?.scrollIntoView({behavior:"smooth",block:"center"});
+  },[adding,editingId]);
   const[title,setTitle]=useState("");
   const[kind,setKind]=useState(isGames?"video_game":"course");
   const[notes,setNotes]=useState("");
@@ -1031,7 +1035,8 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
       <Button size="sm" onClick={()=>{if(adding)resetForm();else{setEditingId(null);setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setAdding(true)}}}>{adding?"Cerrar":"Agregar"} {adding?<X className="ml-1 h-4 w-4"/>:<Plus className="ml-1 h-4 w-4"/>}</Button>
     </div>
     </div>
-    {adding&&<div className="glass max-w-2xl space-y-2 rounded-2xl p-3">
+    {adding&&<div ref={editFormRef} id="learning-item-editor" className="glass max-w-2xl space-y-2 rounded-2xl border border-primary/30 p-3">
+      {editingId&&<div className="flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-sm font-semibold text-primary"><Pencil className="h-4 w-4 shrink-0"/><span className="min-w-0">Editando videojuego: <span className="break-words">{title}</span></span></div>}
       <div className="grid gap-2 sm:grid-cols-[1fr_190px_auto]">
         <Input placeholder={isGames?"Nombre del videojuego":"Nombre del curso o recurso"} value={title} onChange={e=>setTitle(e.target.value)}/>
         {!isGames&&<select className="h-10 rounded-md border bg-background px-3 text-sm" value={kind} onChange={e=>setKind(e.target.value)}>
