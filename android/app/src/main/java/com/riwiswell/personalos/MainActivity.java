@@ -1,5 +1,6 @@
 package com.riwiswell.personalos;
 
+import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -16,11 +17,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.URLUtil;
 import android.widget.Toast;
 
-import androidx.activity.ComponentActivity;
 
-public class MainActivity extends ComponentActivity {
+public class MainActivity extends Activity {
     private static final String HOME_URL = "https://pos.riwiswell.workers.dev/";
     private static final int FILE_CHOOSER_REQUEST = 4107;
 
@@ -34,11 +35,10 @@ public class MainActivity extends ComponentActivity {
         getWindow().setNavigationBarColor(Color.rgb(8, 13, 24));
         getWindow().getDecorView().setSystemUiVisibility(0);
 
+        webView = new WebView(this);
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(null, true);
-
-        webView = new WebView(this);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
         webView.setBackgroundColor(Color.rgb(8, 13, 24));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
@@ -100,7 +100,8 @@ public class MainActivity extends ComponentActivity {
                     request.setTitle("Descarga de Personal OS");
                     request.setDescription("Descargando archivo…");
                     request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "PersonalOS.apk");
+                    String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
                     DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
                     manager.enqueue(request);
                     Toast.makeText(MainActivity.this, "Descarga iniciada.", Toast.LENGTH_SHORT).show();
