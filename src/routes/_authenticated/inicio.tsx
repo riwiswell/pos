@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -44,6 +44,8 @@ import { addDaysISO, greeting } from "@/lib/date";
 import { normalizeDashboardWidgets, normalizeHomeDashboardLayout } from "@/domain/dashboard";
 import { getLevelProgress } from "@/domain/gamification";
 import { useLGList } from "@/hooks/use-life-graph";
+import { usePrivatePhotos } from "@/hooks/use-private-photos";
+import { isRemoteLearningCoverPath, lookupLearningCover, resolveLearningCoverUrl } from "@/services/learning-cover.service";
 import { useHydrationEntries, useHydrationMutations } from "@/hooks/use-hydration";
 import { LifeActivityFeed } from "@/components/dashboard/LifeActivityFeed";
 import { DashboardPersonalizer } from "@/components/dashboard/DashboardPersonalizer";
@@ -476,6 +478,40 @@ function HomePage() {
 
 
 
+function HomeLearningPoster({ item, kind }: { item:any; kind:"book"|"game" }) {
+  const path=typeof item?.cover_path==="string"?item.cover_path:null;
+  const remote=isRemoteLearningCoverPath(path);
+  const privatePhoto=usePrivatePhotos(path&&!remote?[path]:[],Boolean(path&&!remote));
+  const storedUrl=remote?resolveLearningCoverUrl(path):privatePhoto.data?.find((photo)=>photo.path===path)?.url??null;
+  const [suggestedUrl,setSuggestedUrl]=useState<string|null>(null);
+  const [imageFailed,setImageFailed]=useState(false);
+
+  useEffect(()=>{
+    setSuggestedUrl(null);
+    if(path||!item?.title)return;
+    let active=true;
+    void lookupLearningCover({kind,title:String(item.title),author:kind==="book"&&typeof item.author==="string"?item.author:undefined})
+      .then((url)=>{if(active)setSuggestedUrl(resolveLearningCoverUrl(url));});
+    return ()=>{active=false;};
+  },[path,item?.id,item?.title,item?.author,kind]);
+
+  const src=storedUrl||suggestedUrl;
+  useEffect(()=>setImageFailed(false),[src]);
+
+  return (
+    <div className="relative w-[86px] shrink-0 overflow-hidden rounded-xl border border-white/15 bg-slate-900/60 shadow-sm">
+      <div className="aspect-[2/3]">
+        {src&&!imageFailed
+          ? <img src={src} alt={"Portada de "+String(item.title||"")} loading="lazy" decoding="async" onError={()=>setImageFailed(true)} className="h-full w-full object-contain"/>
+          : <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-2 text-center text-white">
+              <span className="text-2xl">{kind==="book"?"📖":"🎮"}</span>
+              <span className="line-clamp-4 break-words text-[10px] font-semibold leading-tight">{item.title}</span>
+            </div>}
+      </div>
+    </div>
+  );
+}
+
 function CurrentBookCard() {
   const query = useLGList("learning_items", "updated_at");
   const sessionQuery = useLGList("learning_sessions", "session_date");
@@ -526,21 +562,25 @@ function CurrentBookCard() {
         ) : query.isError ? (
           <p className="mt-4 text-xs text-slate-300">No se pudo consultar Aprendizaje.</p>
         ) : book ? (
-          <>
-            <p className="mt-3 text-[10px] font-semibold uppercase tracking-wide text-sky-300">En curso</p>
-            <p className="mt-1 line-clamp-2 text-base font-semibold text-white">{book.title}</p>
-            <div className="mt-3 flex items-end justify-between gap-3">
-              <p className="text-2xl font-semibold tabular-nums text-white">{Math.round(progress)}%</p>
-              <p className="text-right text-[11px] text-slate-300">
-                {total > 0 ? `Página ${page} de ${total} · ${Math.max(0, total - page)} restantes` : "Progreso registrado"}
-              </p>
+          <div className="mt-3 flex min-w-0 items-start gap-3">
+            <HomeLearningPoster key={book.id} item={book} kind="book"/>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-300">En curso</p>
+              <p className="mt-1 line-clamp-3 text-base font-semibold text-white">{book.title}</p>
+              {book.author&&<p className="mt-1 line-clamp-1 text-[11px] text-slate-300">{book.author}</p>}
+              <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+                <p className="text-2xl font-semibold tabular-nums text-white">{Math.round(progress)}%</p>
+                <p className="text-right text-[11px] text-slate-300">
+                  {total > 0 ? `Página ${page} de ${total} · ${Math.max(0, total - page)} restantes` : "Progreso registrado"}
+                </p>
+              </div>
+              <Progress value={progress} className="mt-2 h-2 bg-white/10" />
             </div>
-            <Progress value={progress} className="mt-2 h-2 bg-white/10" />
-          </>
+          </div>
         ) : (
           <div className="mt-3 rounded-xl border border-white/10 bg-white/[.04] p-3">
             <p className="text-sm font-medium text-white">No tienes una lectura activa</p>
-            <p className="mt-1 text-xs text-slate-300">Cuando empieces un libro, su progreso aparecerá aquí.</p>
+            <p className="mt-1 text-xs text-slate-300">Cuando empieces un libro, su portada y progreso aparecerán aquí.</p>
           </div>
         )}
       </div>
@@ -574,13 +614,16 @@ function CurrentGameCard() {
           <Link to="/aprendizaje" search={(prev: Record<string, unknown>) => prev} className="text-[11px] font-medium text-violet-300 hover:underline">Mis juegos <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></Link>
         </div>
         {query.isLoading ? <p className="mt-4 text-xs text-slate-300">Buscando tu juego…</p> : query.isError ? <p className="mt-4 text-xs text-slate-300">No se pudo consultar tu biblioteca de juegos.</p> : game ? (
-          <>
-            <p className="mt-4 line-clamp-2 text-base font-semibold text-white">{game.title}</p>
-            {(game.platform || game.genre) && <p className="mt-1 text-[11px] text-violet-200">{[game.platform, game.genre].filter(Boolean).join(" · ")}</p>}
-            {(game.goal_description || game.goal_date || game.notes) && <p className="mt-1 line-clamp-2 text-xs text-slate-300">{game.goal_description || game.notes}{game.goal_date ? " · Meta: " + game.goal_date : ""}</p>}
-            <div className="mt-3 flex items-center justify-between gap-3"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progressLabel}% registrado</span></div>
-            <Progress value={progress} className="mt-2 h-2 bg-white/10" />
-          </>
+          <div className="mt-3 flex min-w-0 items-start gap-3">
+            <HomeLearningPoster key={game.id} item={game} kind="game"/>
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-3 text-base font-semibold text-white">{game.title}</p>
+              {(game.platform || game.genre) && <p className="mt-1 text-[11px] text-violet-200">{[game.platform, game.genre].filter(Boolean).join(" · ")}</p>}
+              {(game.goal_description || game.goal_date || game.notes) && <p className="mt-1 line-clamp-2 text-xs text-slate-300">{game.goal_description || game.notes}{game.goal_date ? " · Meta: " + game.goal_date : ""}</p>}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progressLabel}% registrado</span></div>
+              <Progress value={progress} className="mt-2 h-2 bg-white/10" />
+            </div>
+          </div>
         ) : <div className="mt-4 rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-sm font-medium text-white">Todavía no has elegido un juego activo</p><p className="mt-1 text-xs text-slate-300">Añade un juego desde la pestaña Videojuegos de Aprendizaje y aparecerá aquí automáticamente.</p></div>}
       </div>
     </section>

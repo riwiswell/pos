@@ -107,7 +107,7 @@ export const getRouter = () => {
     defaultOptions: {
       queries: {
         // Reuse cached data briefly; existing results stay visible during background refetches.
-        staleTime: 30_000,
+        staleTime: 90_000,
         retry: 1,
         refetchOnWindowFocus: false,
       },
@@ -124,9 +124,9 @@ export const getRouter = () => {
     scrollRestoration: true,
     // Load a destination's route chunk on hover, keyboard focus, or touchstart.
     defaultPreload: "intent",
-    defaultPreloadDelay: 40,
+    defaultPreloadDelay: 0,
     // React Query remains the source of freshness for remote data.
-    defaultPreloadStaleTime: 0,
+    defaultPreloadStaleTime: 30_000,
   });
 
   return router;

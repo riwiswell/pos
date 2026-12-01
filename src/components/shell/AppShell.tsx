@@ -304,7 +304,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           }}>
           <GripVertical className="h-4 w-4" />
         </button>}
-        <Link to={item.to} search={(p: Record<string, unknown>) => ({ ...p, ...item.search })} preload="intent" preloadDelay={40} title={item.label}
+        <Link to={item.to} search={(p: Record<string, unknown>) => ({ ...p, ...item.search })} preload="intent" preloadDelay={0} title={item.label}
           onClick={options.onNavigate}
           className={cn("flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent", options.compact && "min-h-[32px] py-1", !expanded && "flex-none justify-center px-0", isActive && "bg-sidebar-accent")}>
           <item.icon className="h-[18px] w-[18px] shrink-0" />

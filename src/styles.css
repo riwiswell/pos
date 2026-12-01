@@ -2457,3 +2457,50 @@ html[data-skin] .skin-library-card .skin-library-download:hover {
   background-color: #DBEAFE !important;
   border-color: #334155 !important;
 }
+
+
+/* Springfield contrast: light card surfaces must use dark ink, while the dark
+   welcome summary keeps its pale labels. */
+html[data-skin="simpsons"] .inicio-hero-main .text-slate-400 {
+  color: #E2E8F0 !important;
+}
+html[data-skin="simpsons"] .inicio-hero-main .text-slate-300 {
+  color: #F1F5F9 !important;
+}
+html[data-skin="simpsons"] .inicio-hero-main [class*="text-[10px]"] {
+  font-size: 11px !important;
+}
+html[data-skin="simpsons"] .inicio-hero-main [class*="text-[11px]"] {
+  font-size: 12px !important;
+}
+html[data-skin="simpsons"] .life-activity-feed {
+  color: #243247 !important;
+}
+html[data-skin="simpsons"] .life-activity-feed .text-muted-foreground {
+  color: #526174 !important;
+  opacity: 1 !important;
+}
+html[data-skin="simpsons"] .life-activity-feed .text-foreground,
+html[data-skin="simpsons"] .life-activity-feed button {
+  color: #243247 !important;
+}
+html[data-skin="simpsons"] .life-activity-feed button {
+  border-color: #A7B5C3 !important;
+  background-color: #FFFDF5 !important;
+}
+html[data-skin="simpsons"] .life-activity-feed [class*="text-[10px]"] {
+  font-size: 11px !important;
+}
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--habits .text-muted-foreground,
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--agenda .text-muted-foreground,
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--diary .text-muted-foreground,
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--hydration .text-muted-foreground {
+  color: #526174 !important;
+  opacity: 1 !important;
+}
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--hydration button {
+  color: #243247 !important;
+}
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--hydration button:hover {
+  background-color: #FFFDF5 !important;
+}

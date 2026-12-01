@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { todayISO } from "@/lib/date";
 import { lastWater, useDoses, useMedicationMutations, useMedications } from "@/hooks/use-medications";
 import { medicationsService } from "@/services/medications.service";
-import { doseLabel, effectiveDueAt, formatGlasses, formatTime12, isOpen, type DoseStatus } from "@/domain/health";
+import { MedicationReminderToast } from "@/components/health/MedicationReminderToast";
+import { doseLabel, effectiveDueAt, formatTime12, isOpen, type DoseStatus } from "@/domain/health";
 
 const FIRED_KEY = "personal-os:med-fired";
 const WINDOW_MS = 30 * 60_000; // don't notify for doses due more than 30 min ago
@@ -166,7 +167,7 @@ export function useMedicationReminders() {
       changed = true;
 
       const title = `💊 ${med.name}`;
-      const body = [formatTime12(due), doseLabel(med), `💧 ${formatGlasses(lastWater())}`].filter(Boolean).join("\n");
+      const body = [formatTime12(due), doseLabel(med)].filter(Boolean).join("\n");
       if (getPermission() === "granted") {
         const opts: NotificationOptions & { actions?: { action: string; title: string }[] } = {
           body,
@@ -184,12 +185,22 @@ export function useMedicationReminders() {
           activeNotifications.current.set(dose.id, new Notification(title, opts));
         }
       }
-      const toastId = toast(title, {
-        description: body,
-        duration: 60_000,
-        action: { label: "Tomada", onClick: () => actRef.current({ id: dose.id, status: "taken" }) },
-        cancel: { label: "Posponer", onClick: () => actRef.current({ id: dose.id, status: "snoozed" }) },
-      });
+      const toastId = toast.custom(() =>
+        createElement(MedicationReminderToast, {
+          title,
+          body,
+          initialWater: lastWater(),
+          onTake: (glasses) => {
+            dismissReminder(dose.id);
+            actRef.current({ id: dose.id, status: "taken", water: glasses });
+          },
+          onSnooze: () => {
+            dismissReminder(dose.id);
+            actRef.current({ id: dose.id, status: "snoozed" });
+          },
+          onDismiss: () => dismissReminder(dose.id),
+        }),
+      { duration: 60_000 });
       activeToasts.current.set(dose.id, toastId);
     }
     if (changed) { try { localStorage.setItem(FIRED_KEY, JSON.stringify(fired)); } catch { /* Reminders should still show when Storage is unavailable. */ } }
