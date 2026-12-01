@@ -1,0 +1,94 @@
+name: Android APK
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - "public/pos-logo.svg"
+      - ".github/workflows/android-apk.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - "public/pos-logo.svg"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Personal OS APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+
+      - name: Install Android SDK packages
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::No se encontró sdkmanager en $SDK_ROOT"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install image helper
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Generate launcher icons from POS logo
+        run: python android/scripts/generate_launcher_icon.py
+
+      - name: Build APK
+        run: gradle --no-daemon --stacktrace -p android assembleDebug
+
+      - name: Prepare public APK
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/debug/app-debug.apk release/PersonalOS.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PersonalOS-Android-APK
+          path: release/PersonalOS.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish latest APK download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Personal OS para Android
+          body: |
+            Instalador Android de Personal OS.
+            
+            Descarga PersonalOS.apk e instálalo en tu teléfono Android.
+            La aplicación abre tu espacio POS en https://pos.riwiswell.workers.dev.
+          files: release/PersonalOS.apk
+          overwrite_files: true
+          make_latest: false
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
