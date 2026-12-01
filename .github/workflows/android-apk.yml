@@ -122,6 +122,33 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Detect Google Play publishing credentials
+        id: play
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ secrets.PLAY_TRACK }}
+        run: |
+          if [[ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "track=${PLAY_TRACK:-internal}" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::App Bundle listo como artefacto; falta configurar PLAY_SERVICE_ACCOUNT_JSON para publicar automáticamente en Google Play."
+          fi
+
+      - name: Publish App Bundle to Google Play
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true' && steps.play.outputs.available == 'true'
+        uses: r0adkll/upload-google-play@v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.riwiswell.personalos
+          releaseFiles: release/PersonalOS-Play.aab
+          tracks: ${{ steps.play.outputs.track }}
+          releaseName: Personal OS ${{ steps.play.outputs.track }} ${{ github.run_number }}
+          status: completed
+          inAppUpdatePriority: 3
+
       - name: Publish signed APK and update feed
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.available == 'true'
         uses: softprops/action-gh-release@v2
