@@ -2,6 +2,18 @@ plugins {
     id("com.android.application")
 }
 
+val androidBuildNumber = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2).coerceAtLeast(2)
+val releaseStoreFile = System.getenv("POS_ANDROID_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("POS_ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("POS_ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("POS_ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.riwiswell.personalos"
     compileSdk = 35
@@ -10,13 +22,28 @@ android {
         applicationId = "com.riwiswell.personalos"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = androidBuildNumber
+        versionName = "1.0.$androidBuildNumber"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+                storeType = "JKS"
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
