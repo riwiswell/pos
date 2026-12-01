@@ -2457,3 +2457,60 @@ html[data-skin] .skin-library-card .skin-library-download:hover {
   background-color: #DBEAFE !important;
   border-color: #334155 !important;
 }
+
+
+/* Springfield: readable ink on its intentionally light card surfaces (dark and light mode). */
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget > section {
+  --foreground: #243247;
+  --card-foreground: #243247;
+  --surface-foreground: #243247;
+  --muted-foreground: #625A3E;
+  --primary: #946B0D;
+  color: #243247;
+}
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget > section .text-muted-foreground {
+  color: #625A3E !important;
+}
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget > section .text-primary {
+  color: #805D0A !important;
+}
+html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget > section button:not([class*="bg-primary"]) {
+  color: #243247;
+  border-color: #B9A75D;
+}
+html[data-skin="simpsons"] .inicio-hero .text-slate-400 {
+  color: #CBD5E1 !important;
+}
+html[data-skin="simpsons"] .life-activity-feed {
+  --foreground: #243247;
+  --card-foreground: #243247;
+  --surface-foreground: #243247;
+  --muted-foreground: #625A3E;
+  color: #243247 !important;
+  border-color: #D8C77C !important;
+  background: linear-gradient(135deg, #FDF8E7, #FFFBE8) !important;
+}
+html[data-skin="simpsons"] .life-activity-feed .text-muted-foreground {
+  color: #625A3E !important;
+}
+html[data-skin="simpsons"] .life-activity-feed .text-cyan-500 {
+  color: #0E647D !important;
+}
+html[data-skin="simpsons"] .life-activity-feed [class*="bg-background"] {
+  background-color: #FFFBE8 !important;
+}
+html[data-skin="simpsons"] .life-activity-feed .bg-muted {
+  background-color: #F5EBC4 !important;
+}
+html[data-skin="simpsons"] .life-activity-feed button {
+  color: #243247 !important;
+  background-color: #FFFBE8 !important;
+  border-color: #B9A75D !important;
+}
+html[data-skin="simpsons"] .life-activity-feed button:hover {
+  background-color: #F5EBC4 !important;
+}
+html[data-skin="simpsons"] .inicio-learning-card,
+html[data-skin="simpsons"] .inicio-game-card {
+  color: #FFFFFF !important;
+}
