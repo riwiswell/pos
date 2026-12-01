@@ -432,6 +432,12 @@ export function GoalsPage() {
   const activeGoals = goals.filter((goal: any) => goal.status === "active");
   const pausedGoals = goals.filter((goal: any) => goal.status === "paused");
   const closedGoals = goals.filter((goal: any) => goal.status === "completed" || goal.status === "archived");
+  const achievedActiveGoals = activeGoals.filter((goal: any) => {
+    const meta = readGoalMeta(goal);
+    const measured = meta.period === "monthly" ? sumHistory(meta, monthKey) : sumHistory(meta);
+    return meta.target != null && measured >= meta.target;
+  }).length;
+  const overallGoalCompletion = activeGoals.length ? Math.round(achievedActiveGoals / activeGoals.length * 100) : 0;
   const totalReading = goals.filter((goal: any) => /Leer 12 libros/.test(goal.title)).reduce((sum: number, goal: any) => sum + sumHistory(readGoalMeta(goal)), 0);
   const goalGroups = [
     { key: "Relaciones", label: "Relaciones", goals: activeGoals.filter((goal: any) => goal.area === "Relaciones") },
@@ -456,18 +462,23 @@ export function GoalsPage() {
             <Plus className="mr-1 h-4 w-4" />{showCreateForm ? "Cerrar formulario" : "Nueva meta"}
           </Button>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
             <p className="text-xs text-muted-foreground">Metas activas</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{activeGoals.length}</p>
           </div>
           <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
+            <p className="text-xs text-muted-foreground">Cumplimiento</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{overallGoalCompletion}%</p>
+            <p className="text-[11px] text-muted-foreground">{achievedActiveGoals} de {activeGoals.length} metas activas alcanzadas</p>
+          </div>
+          <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
             <p className="text-xs text-muted-foreground">Libros leídos</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{totalReading}<span className="text-sm font-normal text-muted-foreground"> / 24</span></p>
           </div>
-          <div className="col-span-2 rounded-xl border border-border/70 bg-muted/25 p-3 sm:col-span-1">
+          <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
             <p className="text-xs text-muted-foreground">Período</p>
-            <p className="mt-1 text-lg font-semibold">{formatGoalPeriod(monthKey)}</p>
+            <p className="mt-1 text-lg font-semibold capitalize">{formatGoalPeriod(monthKey)}</p>
           </div>
         </div>
       </section>
