@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 4107;
 
     private WebView webView;
+    private AppUpdater appUpdater;
     private ValueCallback<Uri[]> uploadCallback;
 
     @Override
@@ -184,6 +185,18 @@ public class MainActivity extends Activity {
         } else {
             webView.loadUrl(HOME_URL);
         }
+
+        // Check once whenever the user opens the app. Web content still updates
+        // directly from the server; this only handles native APK updates.
+        appUpdater = new AppUpdater(this);
+        appUpdater.checkForUpdate();
+        appUpdater.resumePendingInstall();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (appUpdater != null) appUpdater.resumePendingInstall();
     }
 
     private Activity thisActivity() {
@@ -252,6 +265,10 @@ public class MainActivity extends Activity {
             webView.setWebViewClient(null);
             webView.destroy();
             webView = null;
+        }
+        if (appUpdater != null) {
+            appUpdater.close();
+            appUpdater = null;
         }
         super.onDestroy();
     }
