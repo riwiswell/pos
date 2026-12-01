@@ -188,9 +188,11 @@ public class MainActivity extends Activity {
 
         // Check once whenever the user opens the app. Web content still updates
         // directly from the server; this only handles native APK updates.
-        appUpdater = new AppUpdater(this);
-        appUpdater.checkForUpdate();
-        appUpdater.resumePendingInstall();
+        if ("direct".equals(BuildConfig.FLAVOR)) {
+            appUpdater = new AppUpdater(this);
+            appUpdater.checkForUpdate();
+            appUpdater.resumePendingInstall();
+        }
     }
 
     @Override
