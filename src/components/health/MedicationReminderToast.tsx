@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Clock3, Pill, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { formatWaterGlassOption, WATER_OPTIONS } from "@/domain/health";
 
 interface MedicationReminderToastProps {
@@ -31,7 +32,6 @@ export function MedicationReminderToast({
     } catch (error) {
       const message = error instanceof Error ? error.message : "No se pudo actualizar el recordatorio.";
       // Keep the reminder visible so the user can retry.
-      const { toast } = await import("sonner");
       toast.error(message);
     } finally {
       setBusy(false);
