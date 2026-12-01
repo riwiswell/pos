@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -47,6 +48,9 @@ import { useLGList } from "@/hooks/use-life-graph";
 import { useHydrationEntries, useHydrationMutations } from "@/hooks/use-hydration";
 import { LifeActivityFeed } from "@/components/dashboard/LifeActivityFeed";
 import { DashboardPersonalizer } from "@/components/dashboard/DashboardPersonalizer";
+import { CoverLightbox } from "@/components/learning/CoverLightbox";
+import { usePrivatePhotos } from "@/hooks/use-private-photos";
+import { isRemoteLearningCoverPath, lookupLearningCover, resolveLearningCoverUrl } from "@/services/learning-cover.service";
 import type { Habit, HabitLog } from "@/domain/types";
 
 export const Route = createFileRoute("/_authenticated/inicio")({
@@ -215,25 +219,25 @@ function HomePage() {
               <Link to="/organizacion" search={(prev: Record<string, unknown>) => ({ ...prev, tab: "habitos" })} className="rounded-2xl border border-white/10 bg-white/[0.07] p-3 backdrop-blur transition-colors hover:border-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                 <div className="flex items-center gap-2 text-xs text-slate-300"><Target className="h-4 w-4 text-cyan-300" /> Hábitos</div>
                 <p className="mt-2 text-xl font-semibold tabular-nums text-white">{done}<span className="text-sm font-normal text-slate-400"> / {total}</span></p>
-                <p className="mt-0.5 text-[11px] text-slate-400">{percent}% completado</p>
+                <p className="mt-0.5 text-[11px] text-slate-300">{percent}% completado</p>
               </Link>
             )}
             {showPlanner && (
               <Link to="/organizacion" search={(prev: Record<string, unknown>) => ({ ...prev, tab: "planeador" })} className="rounded-2xl border border-white/10 bg-white/[0.07] p-3 backdrop-blur transition-colors hover:border-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                 <div className="flex items-center gap-2 text-xs text-slate-300"><CalendarDays className="h-4 w-4 text-violet-300" /> Agenda</div>
                 <p className="mt-2 text-xl font-semibold tabular-nums text-white">{pendingItems.length}<span className="text-sm font-normal text-slate-400"> pendientes</span></p>
-                <p className="mt-0.5 text-[11px] text-slate-400">{eventCount} eventos</p>
+                <p className="mt-0.5 text-[11px] text-slate-300">{eventCount} eventos</p>
               </Link>
             )}
             <Link to="/diario" search={(prev: Record<string, unknown>) => prev} className="rounded-2xl border border-white/10 bg-white/[0.07] p-3 backdrop-blur transition-colors hover:border-white/25">
               <div className="flex items-center gap-2 text-xs text-slate-300"><BookOpen className="h-4 w-4 text-sky-300" /> Diario</div>
               <p className="mt-2 text-xl font-semibold tabular-nums text-white">{journalQuery.data?.length ?? 0}<span className="text-sm font-normal text-slate-400"> entradas</span></p>
-              <p className="mt-0.5 text-[11px] text-slate-400">Lo que quieres recordar</p>
+              <p className="mt-0.5 text-[11px] text-slate-300">Lo que quieres recordar</p>
             </Link>
             <Link to="/gamificacion" search={(prev: Record<string, unknown>) => prev} className="rounded-2xl border border-amber-300/20 bg-gradient-to-br from-amber-400/[.13] to-white/[.05] p-3 backdrop-blur transition-colors hover:border-amber-300/40">
               <div className="flex items-center gap-2 text-xs text-slate-300"><Trophy className="h-4 w-4 text-amber-300" /> Nivel personal</div>
               <p className="mt-2 text-xl font-semibold tabular-nums text-white">{gamificationQuery.isLoading || gamificationEventsQuery.isLoading ? "…" : gamificationUnavailable ? "—" : `Nv. ${gamificationLevel}`}</p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{gamificationUnavailable ? "No se pudo cargar XP" : `${gamificationXp.toLocaleString("es-CO")} XP · ${gamificationStreak} días de racha`}</p>
+              <p className="mt-0.5 text-[11px] text-slate-300">{gamificationUnavailable ? "No se pudo cargar XP" : `${gamificationXp.toLocaleString("es-CO")} XP · ${gamificationStreak} días de racha`}</p>
               <Progress value={levelProgress} className="mt-2 h-1.5 bg-white/10"/>
               <p className="mt-1 truncate text-[10px] text-slate-300">{connectionsQuery.isLoading ? "…" : `${connectionsQuery.data?.length ?? 0} conexiones activas`}{activeChallenge ? ` · Reto: ${activeChallenge.title} (${activeChallenge.progress}/${activeChallenge.target})` : ""}</p>
             </Link>
@@ -476,24 +480,48 @@ function HomePage() {
 
 
 
+function DashboardLearningPoster({ item, kind }: { item: any; kind: "book" | "game" }) {
+  const coverPath = typeof item?.cover_path === "string" ? item.cover_path : null;
+  const remoteCover = isRemoteLearningCoverPath(coverPath);
+  const privatePhotos = usePrivatePhotos(coverPath && !remoteCover ? [coverPath] : [], Boolean(coverPath && !remoteCover));
+  const lookup = useQuery({
+    queryKey: ["dashboard-learning-cover", kind, item?.id, item?.title],
+    enabled: Boolean(item?.title && !coverPath),
+    queryFn: () => lookupLearningCover({
+      kind,
+      title: String(item.title),
+      author: typeof item.author === "string" ? item.author : undefined,
+    }),
+    staleTime: 6 * 60 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
+    retry: false,
+  });
+  const privateUrl = privatePhotos.data?.find((photo) => photo.path === coverPath)?.url;
+  const imageUrl = remoteCover ? resolveLearningCoverUrl(coverPath) : privateUrl ?? resolveLearningCoverUrl(lookup.data);
+
+  return (
+    <div className="relative aspect-[2/3] w-[76px] shrink-0 overflow-hidden rounded-xl border border-white/15 bg-slate-950 shadow-md">
+      {imageUrl ? (
+        <CoverLightbox src={imageUrl} alt={"Portada de " + String(item.title ?? "recurso")} title={String(item.title ?? "")} imageClassName="h-full w-full bg-slate-950 object-contain" />
+      ) : (
+        <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-800 to-slate-950 p-2 text-center text-slate-300">
+          {kind === "book" ? <BookOpen className="h-7 w-7" /> : <Gamepad2 className="h-7 w-7" />}
+          <span className="line-clamp-4 break-words text-[10px] font-semibold">{item.title}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CurrentBookCard() {
   const query = useLGList("learning_items", "updated_at");
   const sessionQuery = useLGList("learning_sessions", "session_date");
   const progressOf = (item: any) => {
     const total = Number(item.total_pages ?? 0);
     const page = Number(item.current_page ?? 0);
-    return total > 0
-      ? Math.min(100, Math.max(0, (page / total) * 100))
-      : Math.min(100, Math.max(0, Number(item.progress ?? 0)));
+    return total > 0 ? Math.min(100, Math.max(0, (page / total) * 100)) : Math.min(100, Math.max(0, Number(item.progress ?? 0)));
   };
-  const activeBooks = (query.data ?? []).filter(
-    (item: any) =>
-      item.kind === "book" &&
-      item.status !== "archived" &&
-      item.status !== "completed" &&
-      !item.completed_on &&
-      progressOf(item) < 100,
-  ) as any[];
+  const activeBooks = (query.data ?? []).filter((item: any) => item.kind === "book" && item.status !== "archived" && item.status !== "completed" && !item.completed_on && progressOf(item) < 100) as any[];
   const book = [...activeBooks].sort((a, b) => {
     const lastActivity = (item: any) => (sessionQuery.data ?? []).filter((entry: any) => entry.learning_item_id === item.id && entry.activity_type === "reading").reduce((latest: number, entry: any) => Math.max(latest, Date.parse(entry.session_date ?? entry.created_at ?? "") || 0), 0);
     const byActivity = lastActivity(b) - lastActivity(a);
@@ -504,39 +532,29 @@ function CurrentBookCard() {
   const progress = book ? progressOf(book) : 0;
 
   return (
-    <section className="inicio-learning-card relative min-w-0 overflow-hidden rounded-[24px] border border-sky-400/20 bg-gradient-to-br from-[#152a3b] via-[#172331] to-card p-4 shadow-sm">
+    <section className="inicio-learning-card relative min-w-0 overflow-hidden rounded-[24px] border border-sky-400/20 bg-gradient-to-br from-[#152a3b] via-[#172331] to-[#10202e] p-4 text-white shadow-sm">
       <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-sky-400/10 blur-2xl" />
       <div className="relative">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-400/15 text-sky-300">
-              <BookOpen className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-sky-300">Aprendizaje</p>
-              <h2 className="text-sm font-semibold text-white">Lectura actual</h2>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-400/15 text-sky-300"><BookOpen className="h-5 w-5" /></span>
+            <div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-sky-300">Aprendizaje</p><h2 className="text-sm font-semibold text-white">Lectura actual</h2></div>
+          </div>
+          <Link to="/aprendizaje" search={(prev: Record<string, unknown>) => prev} className="text-[11px] font-medium text-sky-300 hover:underline">Biblioteca <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></Link>
+        </div>
+        {query.isLoading ? <p className="mt-4 text-xs text-slate-300">Buscando tu lectura…</p> : query.isError ? <p className="mt-4 text-xs text-slate-300">No se pudo consultar Aprendizaje.</p> : book ? (
+          <div className="mt-3 flex min-w-0 items-start gap-3">
+            <DashboardLearningPoster item={book} kind="book" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-300">En curso</p>
+              <p className="mt-1 line-clamp-3 break-words text-base font-semibold text-white">{book.title}</p>
+              <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+                <p className="text-2xl font-semibold tabular-nums text-white">{Math.round(progress)}%</p>
+                <p className="text-right text-[11px] leading-4 text-slate-200">{total > 0 ? `Página ${page} de ${total} · ${Math.max(0, total - page)} restantes` : "Progreso registrado"}</p>
+              </div>
+              <Progress value={progress} className="mt-2 h-2 bg-white/10" />
             </div>
           </div>
-          <Link to="/aprendizaje" search={(prev: Record<string, unknown>) => prev} className="text-[11px] font-medium text-sky-300 hover:underline">
-            Biblioteca <ArrowUpRight className="ml-0.5 inline h-3 w-3" />
-          </Link>
-        </div>
-        {query.isLoading ? (
-          <p className="mt-4 text-xs text-slate-300">Buscando tu lectura…</p>
-        ) : query.isError ? (
-          <p className="mt-4 text-xs text-slate-300">No se pudo consultar Aprendizaje.</p>
-        ) : book ? (
-          <>
-            <p className="mt-3 text-[10px] font-semibold uppercase tracking-wide text-sky-300">En curso</p>
-            <p className="mt-1 line-clamp-2 text-base font-semibold text-white">{book.title}</p>
-            <div className="mt-3 flex items-end justify-between gap-3">
-              <p className="text-2xl font-semibold tabular-nums text-white">{Math.round(progress)}%</p>
-              <p className="text-right text-[11px] text-slate-300">
-                {total > 0 ? `Página ${page} de ${total} · ${Math.max(0, total - page)} restantes` : "Progreso registrado"}
-              </p>
-            </div>
-            <Progress value={progress} className="mt-2 h-2 bg-white/10" />
-          </>
         ) : (
           <div className="mt-3 rounded-xl border border-white/10 bg-white/[.04] p-3">
             <p className="text-sm font-medium text-white">No tienes una lectura activa</p>
@@ -551,13 +569,7 @@ function CurrentBookCard() {
 function CurrentGameCard() {
   const query = useLGList("learning_items", "updated_at");
   const sessionQuery = useLGList("learning_sessions", "session_date");
-  const activeGames = (query.data ?? []).filter(
-    (item: any) =>
-      (item.kind === "game" || item.kind === "video_game") &&
-      item.status !== "completed" &&
-      item.status !== "archived" &&
-      Number(item.progress ?? 0) < 100,
-  ) as any[];
+  const activeGames = (query.data ?? []).filter((item: any) => (item.kind === "game" || item.kind === "video_game") && item.status !== "completed" && item.status !== "archived" && Number(item.progress ?? 0) < 100) as any[];
   const game = [...activeGames].sort((a, b) => {
     const lastActivity = (item: any) => (sessionQuery.data ?? []).filter((entry: any) => entry.learning_item_id === item.id && entry.activity_type === "game").reduce((latest: number, entry: any) => Math.max(latest, Date.parse(entry.session_date ?? entry.created_at ?? "") || 0), 0);
     const byActivity = lastActivity(b) - lastActivity(a);
@@ -566,22 +578,36 @@ function CurrentGameCard() {
   const progress = Math.min(100, Math.max(0, Number(game?.progress ?? 0)));
   const progressLabel = progress.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return (
-    <section className="inicio-game-card relative min-w-0 overflow-hidden rounded-[24px] border border-violet-400/20 bg-gradient-to-br from-[#292044] via-[#211d31] to-card p-4 shadow-sm">
+    <section className="inicio-game-card relative min-w-0 overflow-hidden rounded-[24px] border border-violet-400/20 bg-gradient-to-br from-[#292044] via-[#211d31] to-[#21172f] p-4 text-white shadow-sm">
       <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-violet-400/10 blur-2xl" />
       <div className="relative">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-400/15 text-violet-300"><Gamepad2 className="h-5 w-5" /></span><div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-violet-300">Ocio digital</p><h2 className="text-sm font-semibold text-white">Juego actual</h2></div></div>
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-400/15 text-violet-300"><Gamepad2 className="h-5 w-5" /></span>
+            <div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-violet-300">Ocio digital</p><h2 className="text-sm font-semibold text-white">Juego actual</h2></div>
+          </div>
           <Link to="/aprendizaje" search={(prev: Record<string, unknown>) => prev} className="text-[11px] font-medium text-violet-300 hover:underline">Mis juegos <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></Link>
         </div>
         {query.isLoading ? <p className="mt-4 text-xs text-slate-300">Buscando tu juego…</p> : query.isError ? <p className="mt-4 text-xs text-slate-300">No se pudo consultar tu biblioteca de juegos.</p> : game ? (
-          <>
-            <p className="mt-4 line-clamp-2 text-base font-semibold text-white">{game.title}</p>
-            {(game.platform || game.genre) && <p className="mt-1 text-[11px] text-violet-200">{[game.platform, game.genre].filter(Boolean).join(" · ")}</p>}
-            {(game.goal_description || game.goal_date || game.notes) && <p className="mt-1 line-clamp-2 text-xs text-slate-300">{game.goal_description || game.notes}{game.goal_date ? " · Meta: " + game.goal_date : ""}</p>}
-            <div className="mt-3 flex items-center justify-between gap-3"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progressLabel}% registrado</span></div>
-            <Progress value={progress} className="mt-2 h-2 bg-white/10" />
-          </>
-        ) : <div className="mt-4 rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-sm font-medium text-white">Todavía no has elegido un juego activo</p><p className="mt-1 text-xs text-slate-300">Añade un juego desde la pestaña Videojuegos de Aprendizaje y aparecerá aquí automáticamente.</p></div>}
+          <div className="mt-3 flex min-w-0 items-start gap-3">
+            <DashboardLearningPoster item={game} kind="game" />
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-3 break-words text-base font-semibold text-white">{game.title}</p>
+              {(game.platform || game.genre) && <p className="mt-1 text-[11px] text-violet-200">{[game.platform, game.genre].filter(Boolean).join(" · ")}</p>}
+              {(game.goal_description || game.goal_date || game.notes) && <p className="mt-1 line-clamp-2 text-xs text-slate-200">{game.goal_description || game.notes}{game.goal_date ? " · Meta: " + game.goal_date : ""}</p>}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-100"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span>
+                <span className="text-xs tabular-nums text-slate-200">{progressLabel}% registrado</span>
+              </div>
+              <Progress value={progress} className="mt-2 h-2 bg-white/10" />
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-xl border border-white/10 bg-white/[.04] p-3">
+            <p className="text-sm font-medium text-white">Todavía no has elegido un juego activo</p>
+            <p className="mt-1 text-xs text-slate-300">Añade un juego desde la pestaña Videojuegos de Aprendizaje y aparecerá aquí automáticamente.</p>
+          </div>
+        )}
       </div>
     </section>
   );
