@@ -58,7 +58,14 @@ function useCollapsed() {
 }
 
 function orderedAllItems(order: string[] | undefined) {
-  const savedOrder = order ?? [];
+  const savedOrder = [...(order ?? [])];
+  // Keep Ocio visible near the top even for profiles that still carry the old saved menu order.
+  const ocioIndex = savedOrder.indexOf("ocio");
+  if (ocioIndex >= 0) {
+    const [ocioKey] = savedOrder.splice(ocioIndex, 1);
+    const wellbeingAnchor = savedOrder.indexOf("emociones");
+    savedOrder.splice(wellbeingAnchor >= 0 ? wellbeingAnchor + 1 : Math.min(5, savedOrder.length), 0, ocioKey);
+  }
   const keys = [...savedOrder, ...NAV_ITEMS.map((item) => item.key)];
   const rank = new Map<string, number>();
   keys.forEach((key, index) => { if (!rank.has(key)) rank.set(key, index); });
