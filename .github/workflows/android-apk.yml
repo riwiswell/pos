@@ -90,18 +90,19 @@ jobs:
           POS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.POS_ANDROID_KEYSTORE_PASSWORD }}
           POS_ANDROID_KEY_ALIAS: ${{ secrets.POS_ANDROID_KEY_ALIAS }}
           POS_ANDROID_KEY_PASSWORD: ${{ secrets.POS_ANDROID_KEY_PASSWORD }}
-        run: gradle --no-daemon --stacktrace -p android assembleRelease
+        run: gradle --no-daemon --stacktrace -p android assembleDirectRelease bundlePlayRelease
 
       - name: Build debug smoke-test APK
         if: steps.signing.outputs.available != 'true'
-        run: gradle --no-daemon --stacktrace -p android assembleDebug
+        run: gradle --no-daemon --stacktrace -p android assembleDirectDebug bundlePlayDebug
 
       - name: Prepare APK artifact and release metadata
         shell: bash
         run: |
           mkdir -p release
           if [[ "${{ steps.signing.outputs.available }}" == "true" ]]; then
-            cp android/app/build/outputs/apk/release/app-release.apk release/PersonalOS.apk
+            cp android/app/build/outputs/apk/direct/release/app-direct-release.apk release/PersonalOS.apk
+            cp android/app/build/outputs/bundle/playRelease/app-play-release.aab release/PersonalOS-Play.aab
             VERSION_CODE="$GITHUB_RUN_NUMBER"
             if (( VERSION_CODE < 2 )); then VERSION_CODE=2; fi
             VERSION_NAME="1.0.$VERSION_CODE"
@@ -109,7 +110,8 @@ jobs:
             APK_SHA256="$(sha256sum release/PersonalOS.apk | cut -d ' ' -f 1)"
             printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "%s",\n  "sha256": "%s"\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$APK_URL" "$APK_SHA256" > release/latest.json
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk release/PersonalOS-debug-smoke-test.apk
+            cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk release/PersonalOS-debug-smoke-test.apk
+            cp android/app/build/outputs/bundle/playDebug/app-play-debug.aab release/PersonalOS-Play-debug-smoke-test.aab
           fi
 
       - name: Upload APK build artifact
@@ -133,6 +135,7 @@ jobs:
             El contenido web de POS continúa actualizándose desde el servidor.
           files: |
             release/PersonalOS.apk
+            release/PersonalOS-Play.aab
             release/latest.json
           overwrite_files: true
           make_latest: false
