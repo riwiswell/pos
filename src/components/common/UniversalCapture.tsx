@@ -15,14 +15,14 @@ import { toast } from "sonner";
 
 type CaptureKind = "thought" | "idea" | "gratitude" | "emotion" | "dream" | "memory" | "finance" | "expense" | "income" | "health" | "habit" | "relationship" | "planning";
 const CAPTURE_OPTIONS = [
+  { kind: "expense" as const, label: "Nuevo gasto", description: "Abrir directamente el formulario para registrar un gasto.", icon: Wallet },
+  { kind: "income" as const, label: "Nuevo ingreso", description: "Abrir directamente el formulario para registrar un ingreso.", icon: Wallet },
   { kind: "thought" as const, label: "Pensamiento o nota", description: "Guardar algo que no quieres olvidar.", icon: MessageSquareText },
   { kind: "idea" as const, label: "Idea o proyecto", description: "Capturar algo que quieres desarrollar.", icon: Lightbulb },
   { kind: "emotion" as const, label: "Estado emocional", description: "Registrar cómo te sientes.", icon: Heart },
   { kind: "gratitude" as const, label: "Gratitud", description: "Anotar algo que agradeces.", icon: Sparkles },
   { kind: "dream" as const, label: "Sueño", description: "Guardar un sueño que recuerdes.", icon: BookOpen },
   { kind: "memory" as const, label: "Recuerdo", description: "Guardar un recuerdo importante.", icon: Bookmark },
-  { kind: "expense" as const, label: "Nuevo gasto", description: "Abrir directamente el formulario para registrar un gasto.", icon: Wallet },
-  { kind: "income" as const, label: "Nuevo ingreso", description: "Abrir directamente el formulario para registrar un ingreso.", icon: Wallet },
   { kind: "health" as const, label: "Dato de salud", description: "Registrar una medición o dato.", icon: Activity },
   { kind: "habit" as const, label: "Hábito o actividad", description: "Abrir el registro de hábitos.", icon: ListChecks },
   { kind: "relationship" as const, label: "Interacción", description: "Registrar algo relacionado con una persona.", icon: Users },
@@ -93,7 +93,7 @@ export function UniversalCapture() {
     <>
       {pathname !== "/finanzas" && (
         <Button type="button" size="icon" aria-label="Registro universal" title="Registrar rápidamente" onClick={() => { reset(); setOpen(true); }}
-          className="fixed bottom-24 right-3 z-40 h-12 w-12 rounded-full shadow-lg md:bottom-6 md:right-6 md:h-14 md:w-14">
+          className="fixed bottom-6 right-4 z-40 h-14 w-14 rounded-full shadow-lg md:bottom-6 md:right-6">
           <Plus className="h-6 w-6" />
         </Button>
       )}
