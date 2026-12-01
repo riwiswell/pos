@@ -4,28 +4,15 @@
   "short_name": "POS",
   "description": "Tu espacio personal para bienestar, organización, aprendizaje y finanzas.",
   "lang": "es-CO",
-  "start_url": "/inicio",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": [
-    "standalone",
-    "minimal-ui"
-  ],
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#10131c",
-  "theme_color": "#10131c",
+  "background_color": "#080d18",
+  "theme_color": "#080d18",
   "icons": [
-    {
-      "src": "/pos-app-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "/personal-os-logo.png",
-      "sizes": "128x128",
-      "type": "image/png",
-      "purpose": "any"
-    }
+    { "src": "/pos-logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/personal-os-logo.png", "sizes": "128x128", "type": "image/png", "purpose": "any" }
   ]
 }
