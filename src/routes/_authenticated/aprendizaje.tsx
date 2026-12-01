@@ -884,7 +884,9 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
     if(steamImportCompletedRef.current===steamImportSignature||steamImportInFlightRef.current===steamImportSignature)return;
     steamImportInFlightRef.current=steamImportSignature;
     void (async()=>{
-      let createdCount=0,linkedCount=0,updatedCount=0;
+      let linkedCount=0;
+      const newItems:Record<string,unknown>[]=[];
+      const pendingUpdates:Array<{id:string;patch:Record<string,unknown>;item:any}>=[];
       const byTitle=new Map<string,any>();
       for(const item of (q.data||[]).filter((entry:any)=>entry.kind==="video_game"||entry.kind==="game")){
         const key=normalizeGameTitle(String(item.title||""));
@@ -908,23 +910,22 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
             if(!existing.cover_path)patch.cover_path=steamCover;
             if(!existing.platform)patch.platform="Steam";
             if(Object.keys(patch).length){
-              await m.update.mutateAsync({id:existing.id,patch});
+              pendingUpdates.push({id:existing.id,patch,item:existing});
               Object.assign(existing,patch);
-              updatedCount++;
             }
           }else{
-            const created=await m.create.mutateAsync({
-              user_id:user.id,title:String(game.name),kind:"video_game",notes:null,status:"active",
-              progress:0,minutes_total:steamMinutes,platform:"Steam",genre:null,cover_path:steamCover
-            });
-            const inserted=created&&typeof created==="object"?created:{title:game.name,kind:"video_game",minutes_total:steamMinutes,platform:"Steam",cover_path:steamCover};
+            const inserted={title:String(game.name),kind:"video_game",minutes_total:steamMinutes,platform:"Steam",cover_path:steamCover};
+            newItems.push({user_id:user.id,...inserted,status:"active",notes:null,progress:0,genre:null});
             byTitle.set(key,inserted);
-            createdCount++;
           }
         }
+        await Promise.all([
+          ...pendingUpdates.map(({id,patch})=>m.update.mutateAsync({id,patch})),
+          ...(newItems.length?[m.createMany.mutateAsync(newItems)]:[])
+        ]);
         steamImportCompletedRef.current=steamImportSignature;
-        if(createdCount||updatedCount){
-          toast.success("Steam integrado: "+createdCount+" juegos nuevos, "+linkedCount+" vinculados a tus registros manuales.");
+        if(newItems.length||pendingUpdates.length){
+          toast.success("Steam integrado: "+newItems.length+" juegos nuevos, "+linkedCount+" vinculados a tus registros manuales.");
         }else{
           toast.info("Steam sincronizado: "+linkedCount+" juegos ya estaban en tu biblioteca.");
         }
