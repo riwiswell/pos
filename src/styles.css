@@ -2547,3 +2547,26 @@ html[data-skin="simpsons"] .inicio-dashboard-grid .inicio-widget--hydration butt
     height: auto;
   }
 }
+
+
+/* Inicio: Emociones conserva su altura natural.
+   La Línea de vida puede ser más alta, pero no debe estirar las tarjetas
+   de Clima/Emociones ni repartir ese espacio en dos filas iguales. */
+@media (min-width: 1200px) {
+  .inicio-hero-weather-stack {
+    height: auto;
+    align-self: start;
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+
+  .inicio-hero-weather-stack > * {
+    height: auto;
+    min-height: 0;
+  }
+
+  .inicio-hero-weather .weather-card,
+  .inicio-hero-weather-stack > .weather-card {
+    height: auto;
+  }
+}
