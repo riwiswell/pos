@@ -122,6 +122,10 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // Load a destination's route chunk on hover, keyboard focus, or touchstart.
+    defaultPreload: "intent",
+    defaultPreloadDelay: 40,
+    // React Query remains the source of freshness for remote data.
     defaultPreloadStaleTime: 0,
   });
 

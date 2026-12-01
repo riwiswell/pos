@@ -64,6 +64,14 @@ export const lifeGraphService={
   }
   return rows
  },
+ async createMany(table:LGTable,inputs:Record<string,unknown>[]){
+  if(inputs.length===0)return [];
+  const user_id=await uid();
+  const rows=inputs.map(input=>({...input,user_id}));
+  const{data,error}=await db.from(table).insert(rows).select("*");
+  if(error)throw error;
+  return (data??[]) as any[];
+ },
  async create(table:LGTable,input:Record<string,unknown>){
   const user_id=await uid();
   const{data,error}=await db.from(table).insert({...input,user_id}).select("*").single();
