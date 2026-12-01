@@ -2496,7 +2496,7 @@ html[data-skin="simpsons"] .life-activity-feed .text-muted-foreground {
 html[data-skin="simpsons"] .life-activity-feed .text-cyan-500 {
   color: #0E647D !important;
 }
-html[data-skin="simpsons"] .life-activity-feed .bg-background {
+html[data-skin="simpsons"] .life-activity-feed [class*="bg-background"] {
   background-color: #FFFBE8 !important;
 }
 html[data-skin="simpsons"] .life-activity-feed .bg-muted {
