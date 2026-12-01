@@ -17,7 +17,6 @@ import {
   resolveLearningCoverUrl,
   preloadLearningCover,
 } from "@/services/learning-cover.service";
-import { MoviesLibrary } from "@/components/learning/MoviesLibrary";
 import { CoverLightbox } from "@/components/learning/CoverLightbox";
 export const Route=createFileRoute("/_authenticated/aprendizaje")({component:LearningPage});
 const LANGS=[
@@ -86,7 +85,7 @@ function sortLearningItems(items:any[],sessions:any[],sort:LearningSort){
 }
 function LearningSortControl({value,onChange,includeGenre=false}:{value:LearningSort;onChange:(value:LearningSort)=>void;includeGenre?:boolean}){return <select aria-label="Ordenar elementos" title="Ordenar elementos" className="h-9 max-w-[148px] rounded-lg border border-input bg-background px-2 text-xs text-foreground" value={value} onChange={event=>onChange(event.target.value as LearningSort)}><option value="used_desc">Más usado</option><option value="used_asc">Menos usado</option>{includeGenre&&<option value="genre">Género</option>}<option value="title_asc">A–Z</option><option value="title_desc">Z–A</option><option value="recent">Más reciente</option><option value="oldest">Más antiguo</option></select>;}
 type ChessApiData={profile:any;stats:any;games:any[];archives:string[]};
-function ChessDashboard(){
+export function ChessDashboard(){
  const[data,setData]=useState<ChessApiData|null>(null);
  const[practiceMinutes,setPracticeMinutes]=useState("30");
  const[practiceDate,setPracticeDate]=useState(todayISO());
@@ -159,22 +158,19 @@ function LearningPage(){
   const{data:profile}=useProfile();
   const booksHidden=profile?.hidden_features?.["learning.books"]===true;
   const current=booksHidden&&tab==="books"?"languages":tab;
-  const tabsClass=booksHidden?"grid-cols-5":"grid-cols-6";
+  const tabsClass=booksHidden?"grid-cols-2":"grid-cols-3";
   return <div className="space-y-5 pb-24">
     <GlobalDateHeader/>
     <div className="learning-page-heading">
       <h1 className="flex items-center gap-2 text-xl font-semibold">Aprendizaje <HelpTip helpKey="learning"/></h1>
-      <p className="text-sm text-muted-foreground">Lecturas, idiomas, ajedrez y otros aprendizajes.</p>
+      <p className="text-sm text-muted-foreground">Libros, idiomas, cursos y recursos para desarrollar tus conocimientos.</p>
     </div>
     <div className={"learning-page-tabs grid "+tabsClass+" gap-1 rounded-xl border bg-muted/30 p-1"}>
       {!booksHidden&&<button type="button" onClick={()=>setTab("books")} aria-pressed={current==="books"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="books"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Libros</button>}
-      <button type="button" onClick={()=>setTab("movies")} aria-pressed={current==="movies"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="movies"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Películas</button>
-      <button type="button" onClick={()=>setTab("series")} aria-pressed={current==="series"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="series"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Series</button>
       <button type="button" onClick={()=>setTab("languages")} aria-pressed={current==="languages"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="languages"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Idiomas</button>
-      <button type="button" onClick={()=>setTab("chess")} aria-pressed={current==="chess"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="chess"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>♟ Ajedrez</button>
       <button type="button" onClick={()=>setTab("other")} aria-pressed={current==="other"} className={"rounded-lg px-2 py-2 text-sm font-medium transition "+(current==="other"?"bg-background shadow-sm":"text-muted-foreground hover:text-foreground")}>Otros</button>
     </div>
-    {current==="books"?<Books/>:current==="movies"?<MoviesLibrary initialKind="movie"/>:current==="series"?<MoviesLibrary initialKind="series"/>:current==="languages"?<Languages/>:current==="chess"?<ChessDashboard/>:<OtherLearning mode="resources"/>}
+    {current==="books"?<Books/>:current==="languages"?<Languages/>:<OtherLearning mode="resources"/>}
   </div>;
 }
 export function VideoGamesLibrary(){return <OtherLearning mode="games"/>;}
@@ -874,7 +870,7 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
         <div className="min-w-0"><p className="font-semibold">Steam</p><p className="text-xs text-slate-300">Abre tu biblioteca en la aplicación o consulta tu perfil.</p></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href="steam://open/games" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#66c0f4] px-3 text-sm font-semibold text-[#10202e] transition hover:bg-[#8bd0fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Abrir la biblioteca de Steam en la aplicación">
+        <a href="https://steamcommunity.com/my/games/" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#66c0f4] px-3 text-sm font-semibold text-[#10202e] transition hover:bg-[#8bd0fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Abrir la biblioteca de Steam en la aplicación">
           Abrir Steam <ExternalLink className="h-3.5 w-3.5"/>
         </a>
         <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/25 px-3 text-sm font-medium text-white transition hover:bg-white/10">
