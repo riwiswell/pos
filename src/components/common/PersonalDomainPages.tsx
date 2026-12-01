@@ -26,6 +26,7 @@ export function RelationshipsPage() {
   const [name,setName]=useState(""),[type,setType]=useState("pareja"),[birthday,setBirthday]=useState(""),[anniversary,setAnniversary]=useState(""),[next,setNext]=useState(""),[frequency,setFrequency]=useState(""),[notes,setNotes]=useState("");
   const [selected,setSelected]=useState<any>(null),[interactionFor,setInteractionFor]=useState<string|null>(null),[interaction,setInteraction]=useState(""),[interactionType,setInteractionType]=useState("contact"),[editingInteraction,setEditingInteraction]=useState<any>(null),[interactionDate,setInteractionDate]=useState(date);
   const [relationshipSort,setRelationshipSort]=useState("recent");
+  const [relationshipFormOpen,setRelationshipFormOpen]=useState(false);
   const relationshipsSorted=[...(q.data||[])].sort((a:any,b:any)=>{
     const latest=(id:string)=>Math.max(0,...(ints.data||[]).filter((item:any)=>item.relationship_id===id).map((item:any)=>new Date(String(item.interaction_on||"1970-01-01")+"T12:00:00").getTime()));
     if(relationshipSort==="az"||relationshipSort==="za"){const result=String(a.name||"").localeCompare(String(b.name||""),"es",{sensitivity:"base"});return relationshipSort==="az"?result:-result;}
@@ -70,13 +71,15 @@ export function RelationshipsPage() {
       // The mutation hook already shows the database error.
     }
   };
-  const reset=()=>{setName("");setType("pareja");setBirthday("");setAnniversary("");setNext("");setFrequency("");setNotes("");setSelected(null)};
-  const startEdit=(r:any)=>{setSelected(r);setName(r.name||"");setType(r.relationship_type||"importante");setBirthday(r.birthday||"");setAnniversary(r.anniversary||"");setNext(r.next_contact_on||"");setFrequency(r.contact_frequency_days?String(r.contact_frequency_days):"");setNotes(r.notes||"");};
+  const reset=()=>{setName("");setType("pareja");setBirthday("");setAnniversary("");setNext("");setFrequency("");setNotes("");setSelected(null);setRelationshipFormOpen(false)};
+  const startEdit=(r:any)=>{setSelected(r);setName(r.name||"");setType(r.relationship_type||"importante");setBirthday(r.birthday||"");setAnniversary(r.anniversary||"");setNext(r.next_contact_on||"");setFrequency(r.contact_frequency_days?String(r.contact_frequency_days):"");setNotes(r.notes||"");setRelationshipFormOpen(true)};
   return <PageShell icon={<HeartHandshake className="h-5 w-5"/>} title="Relaciones" subtitle="Personas importantes, no una agenda de contactos: cuidado, fechas, seguimiento e historial.">
     <>
     {(q.isError||ints.isError)&&<ErrorState message={q.error instanceof Error?q.error.message:ints.error instanceof Error?ints.error.message :"No se pudieron cargar las relaciones o su historial."}/>}
-    <section className="glass space-y-3 rounded-2xl p-4">
-      <div className="flex items-center justify-between"><h2 className="font-semibold">{selected ? "Editar relación" : "Nueva relación"}</h2>{selected&&<Button size="sm" variant="ghost" onClick={reset}><X className="mr-1 h-4 w-4"/>Cancelar</Button>}</div>
+    <details open={relationshipFormOpen} onToggle={(event)=>setRelationshipFormOpen(event.currentTarget.open)} className="glass rounded-2xl p-4">
+      <summary className="cursor-pointer select-none font-semibold">{selected ? "Editar relación" : "Nueva relación"}</summary>
+      <section className="mt-3 space-y-3">
+      {selected&&<div className="flex justify-end"><Button size="sm" variant="ghost" onClick={reset}><X className="mr-1 h-4 w-4"/>Cancelar</Button></div>}
       <div className="grid gap-2 sm:grid-cols-4">
         <Input placeholder="Nombre" value={name} onChange={e=>setName(e.target.value)}/>
         <select className="h-10 rounded-md border bg-background px-3" value={type} onChange={e=>setType(e.target.value)}><option>pareja</option><option>familia</option><option>hijo/a</option><option>amigo/a</option><option>importante</option></select>
@@ -92,13 +95,19 @@ export function RelationshipsPage() {
       <Button disabled={!name.trim()||m.create.isPending||m.update.isPending} onClick={()=>void saveRelationship()}>
         {selected?<><CheckCircle2 className="mr-1 h-4 w-4"/>Guardar cambios</>:<><Plus className="mr-1 h-4 w-4"/>Agregar persona</>}
       </Button>
-    </section>
+      </section>
+    </details>
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Personas</h2><label className="flex items-center gap-2 text-xs text-muted-foreground">Ordenar por<select className="h-9 rounded-md border bg-background px-2 text-sm text-foreground" value={relationshipSort} onChange={e=>setRelationshipSort(e.target.value)}><option value="recent">Más recientes</option><option value="oldest">Más antiguos</option><option value="az">Nombre A–Z</option><option value="za">Nombre Z–A</option><option value="interaction">Última interacción</option><option value="pending">Próximo contacto</option></select></label></div>
     {relationshipsSorted.map((r:any)=>{const ri=(ints.data||[]).filter((x:any)=>x.relationship_id===r.id);return <article key={r.id} className="glass space-y-3 rounded-2xl p-4">
       <div className="flex gap-2"><div className="flex-1"><h2 className="font-semibold">{r.name}</h2><p className="text-xs text-muted-foreground">{r.relationship_type||"Importante"}{r.birthday?" · cumpleaños "+r.birthday:""}{r.anniversary?" · aniversario "+r.anniversary:""}{r.next_contact_on?" · seguimiento "+r.next_contact_on:""}{r.contact_frequency_days?" · cada "+r.contact_frequency_days+" días":""}</p></div><Button size="icon" variant="ghost" onClick={()=>startEdit(r)}><Pencil className="h-4 w-4"/></Button><Button size="icon" variant="ghost" onClick={()=>void deleteRelationship(r.id)}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>
+      <details className="rounded-xl border border-border/60 px-3 py-2">
+        <summary className="cursor-pointer select-none text-sm font-medium">Interacciones ({ri.length})</summary>
+        <div className="mt-3 space-y-3">
       <Button size="sm" variant="outline" onClick={()=>{setInteractionFor(r.id);setInteraction("");setInteractionType("contact");setEditingInteraction(null);setInteractionDate(date)}}>Registrar interacción</Button>
       {interactionFor===r.id&&<div className="space-y-2 rounded-xl border p-3"><div className="grid gap-2 sm:grid-cols-2"><Input type="date" value={interactionDate} onChange={e=>setInteractionDate(e.target.value)}/><select className="h-10 rounded-md border bg-background px-3" value={interactionType} onChange={e=>setInteractionType(e.target.value)}><option value="contact">Contacto</option><option value="conversation">Conversación</option><option value="visit">Visita</option><option value="help">Ayuda</option><option value="important">Momento importante</option><option value="movie">Película / cine</option><option value="series">Serie / televisión</option></select></div><div className="flex items-center justify-between gap-2"><p className="text-sm font-medium">{editingInteraction?"Editar interacción":"Nueva interacción"}</p>{editingInteraction&&<Button size="sm" variant="ghost" onClick={()=>{setEditingInteraction(null);setInteraction("");setInteractionDate(date);}}>Cancelar edición</Button>}</div><RichTextEditor value={interaction} onChange={setInteraction} placeholder="Qué hablaron, hicieron, cómo quedó la relación…"/><div className="flex gap-2"><Button size="sm" disabled={im.create.isPending||!user?.id} onClick={()=>void (async()=>{try{if(editingInteraction){await im.update.mutateAsync({id:editingInteraction.id,patch:{interaction_on:interactionDate,interaction_type:interactionType,notes:interaction||null}})}else{await im.create.mutateAsync({user_id:user?.id,relationship_id:r.id,interaction_on:interactionDate,interaction_type:interactionType,notes:interaction||null})}await queryClient.invalidateQueries({queryKey:["lg","relationships"]});setInteraction("");setInteractionFor(null);setEditingInteraction(null);setInteractionDate(date);toast.success(editingInteraction?"Interacción actualizada":"Interacción registrada")}catch{/* Hooks show the persistence error; data is not silently reset. */}})()}>Guardar interacción</Button><Button size="sm" variant="ghost" onClick={()=>setInteractionFor(null)}>Cancelar</Button></div></div>}
       {ri.slice(0,5).map((x:any)=><div key={x.id} className="rounded-xl border px-3 py-2 text-xs"><div className="flex items-center justify-between gap-2"><span><b>{x.interaction_on}</b> · {x.interaction_type==="movie"?"Película / cine":x.interaction_type==="series"?"Serie / televisión":x.interaction_type}</span><Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Editar interacción" title="Editar interacción" onClick={()=>{setInteractionFor(r.id);setEditingInteraction(x);setInteraction(x.notes||"");setInteractionType(x.interaction_type||"contact");setInteractionDate(x.interaction_on||date);}}><Pencil className="h-3.5 w-3.5"/></Button></div><SafeRichText html={x.notes} className="prose prose-xs dark:prose-invert" /></div>)}
+        </div>
+      </details>
     </article>})}
     <div className="text-xs text-muted-foreground">Cumpleaños, aniversarios y seguimientos generan recordatorios persistentes; una interacción puede calcular automáticamente el próximo contacto cuando hay frecuencia definida.</div>
     </>
