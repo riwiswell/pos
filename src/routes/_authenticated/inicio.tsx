@@ -97,6 +97,7 @@ function HomePage() {
   const usageLogsQuery = useLogsRange(usageStart, date, loadHabits);
   const habitMutations = useHabitMutations(date);
   const [quickCounterValues, setQuickCounterValues] = useState<Record<string, string>>({});
+  const [showAllHomeHabits, setShowAllHomeHabits] = useState(false);
   const journalQuery = useJournalEntriesByDate(date);
   const [journalDialogOpen, setJournalDialogOpen] = useState(false);
   const [editingJournalEntry, setEditingJournalEntry] = useState<JournalEntry | null>(null);
@@ -164,11 +165,10 @@ function HomePage() {
       .map(({ habit }) => habit),
     [habits, usageCounts],
   );
-  // Keep this compact home preview one row shorter for dashboard card alignment.
-  // The habit itself remains active and is still counted in the full habits module.
-  const homeCardHabits = rankedHabits
-    .filter((habit) => habit.name.trim().toLowerCase() !== "tiempo de calidad")
-    .slice(0, 4);
+  // Keep the home card compact initially, but let the user inspect the complete
+  // real ranking. Do not silently hide any active habit or activity by name.
+  const homeCardHabits = rankedHabits;
+  const visibleHomeCardHabits = showAllHomeHabits ? homeCardHabits : homeCardHabits.slice(0, 4);
   const name =
     profileQuery.data?.display_name ??
     profileQuery.data?.full_name ??
@@ -307,7 +307,7 @@ function HomePage() {
                                 </div>
                                 <Progress value={percent} className="h-2.5" />
                                 <div className="mt-3 grid grid-cols-1 gap-1.5">
-                                  {homeCardHabits.map((habit) => {
+                                  {visibleHomeCardHabits.map((habit) => {
                                     const habitLog = logByHabit.get(habit.id);
                                     const complete = isDone(habit, habitLog);
                                     const value = habitLog?.value ?? 0;
@@ -379,6 +379,20 @@ function HomePage() {
                                       </div>
                                     );
                                   })}
+                                  {homeCardHabits.length > 4 && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-8 justify-start px-2 text-xs text-primary"
+                                      onClick={() => setShowAllHomeHabits((current) => !current)}
+                                      aria-expanded={showAllHomeHabits}
+                                    >
+                                      {showAllHomeHabits
+                                        ? "Mostrar menos"
+                                        : `Ver los ${homeCardHabits.length - 4} restantes`}
+                                    </Button>
+                                  )}
                                 </div>
                               </div>
                             </div>
