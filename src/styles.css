@@ -239,8 +239,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 0.875rem;
+  justify-content: flex-start;
+  gap: 0.75rem;
 }
 
 .inicio-hero-weather {
@@ -2321,7 +2321,7 @@ html.theme-light[data-skin="simpsons"] {
 }
 html[data-skin="simpsons"] .skin-branding__symbol{background:#F5D84B;border:2px solid #fff;color:#1B3148}
 html[data-skin="simpsons"] .skin-branding__copy strong{letter-spacing:.07em;font-weight:900}
-html[data-skin="simpsons"] .app-shell-main{background-image:radial-gradient(circle,rgb(230 185 46 / 12%) 0 1px,transparent 1.8px);background-size:48px 48px}
+html[data-skin="simpsons"] .app-shell-main{background-image:radial-gradient(circle,rgb(230 185 46 / 27%) 0 1.35px,transparent 2.5px),radial-gradient(ellipse at 80% 0%,rgb(245 216 75 / 10%),transparent 45%);background-size:40px 40px,100% 100%}
 html[data-skin="simpsons"] .life-activity-feed{color:var(--card-foreground)}
 html[data-skin="simpsons"] .life-activity-feed .text-muted-foreground{color:color-mix(in oklab,var(--card-foreground) 72%,transparent)!important}
 html[data-skin="simpsons"] .life-activity-feed .text-cyan-500{color:#0E7490!important}
@@ -2440,4 +2440,20 @@ html[data-skin="barbie"] .app-shell-main{background-image:radial-gradient(circle
   .inicio-dashboard :is(.inicio-learning-card, .inicio-game-card, .inicio-hydration-card) {
     border-radius: 1.25rem;
   }
+}
+
+
+/* Keep skin download actions readable under every theme and color mode. */
+html[data-skin] .skin-library-card .skin-library-download {
+  color: #172033 !important;
+  background-color: #F1F5F9 !important;
+  border-color: #64748B !important;
+  font-weight: 700;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+html[data-skin] .skin-library-card .skin-library-download:hover {
+  color: #0F172A !important;
+  background-color: #DBEAFE !important;
+  border-color: #334155 !important;
 }
