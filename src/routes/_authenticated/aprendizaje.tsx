@@ -867,12 +867,10 @@ function OtherLearning({mode="resources"}:{mode?:"resources"|"games"}){
     {isGames&&<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1b2838]/20 bg-gradient-to-r from-[#171a21] to-[#26384b] p-3 text-white shadow-sm">
       <div className="flex min-w-0 items-center gap-3">
         <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-2xl" aria-hidden="true">🎮</div>
-        <div className="min-w-0"><p className="font-semibold">Steam</p><p className="text-xs text-slate-300">Abre tu biblioteca en la aplicación o consulta tu perfil.</p></div>
+        <div className="min-w-0"><p className="font-semibold">Steam</p><p className="text-xs text-slate-300">La biblioteca real se consulta y sincroniza en el panel superior; aquí conservas tus registros manuales.</p></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href="https://steamcommunity.com/profiles/76561199548249989/games/" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#66c0f4] px-3 text-sm font-semibold text-[#10202e] transition hover:bg-[#8bd0fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Abrir la biblioteca de Steam en la aplicación">
-          Abrir Steam <ExternalLink className="h-3.5 w-3.5"/>
-        </a>
+        <span className="inline-flex h-9 items-center rounded-lg border border-white/15 px-3 text-xs text-slate-200">Datos importados arriba</span>
         <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/25 px-3 text-sm font-medium text-white transition hover:bg-white/10">
           Mi perfil <ExternalLink className="h-3.5 w-3.5"/>
         </a>
