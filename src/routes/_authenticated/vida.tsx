@@ -1,16 +1,17 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { createFileRoute } from "@tanstack/react-router";
-import { CheckSquare,Flag,ListTodo,Plus,Trash2,GitBranch,Sparkles } from "lucide-react";
+import { Activity, CheckSquare,Flag,ListTodo,Plus,Trash2,GitBranch,Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button"; import { Input } from "@/components/ui/input"; import { Label } from "@/components/ui/label";
 import { GlobalDateHeader } from "@/components/common/GlobalDateHeader"; import { ErrorState } from "@/components/common/States"; import { HelpTip } from "@/components/common/HelpTip"; import { RichTextEditor } from "@/components/common/RichTextEditor";
 import { useGlobalDate } from "@/hooks/use-global-date"; import { useLGList,useLGMutations } from "@/hooks/use-life-graph"; import { useAuth } from "@/hooks/use-auth";
 import { useHabits } from "@/hooks/use-habits";
 import { usePersonalRecentList } from "@/hooks/use-personal-domains";
 import { GoalsPage, DreamMapPage } from "@/components/life/GoalsAndDreams";
+import { HabitsPage } from "@/routes/_authenticated/habitos";
 export const Route=createFileRoute("/_authenticated/vida")({component:LifePage});
-type Tab="goals"|"dreams"|"routines"|"checklists"|"bucket"|"connections";
-function LifePage(){const[tab,setTab]=useState<Tab>("goals");return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Vida <HelpTip helpKey="life" /></h1><p className="text-sm text-muted-foreground">Objetivos, Mapa de Sueños, rutinas, experiencias y conexiones entre tus áreas.</p></div><div className="flex flex-wrap gap-1.5">{([["goals","Metas",Flag],["dreams","Mapa de Sueños",Sparkles],["routines","Rutinas",ListTodo],["checklists","Checklists",CheckSquare],["bucket","Bucket List",Flag],["connections","Conexiones",GitBranch]] as const).map(([id,label,I])=><button key={id} type="button" onClick={()=>setTab(id)} className={"rounded-full border px-3 py-1.5 text-xs "+(tab===id?"border-primary bg-primary/10":"border-border") }><I className="mr-1 inline h-3.5 w-3.5"/>{label}</button>)}</div>{tab==="goals"?<GoalsPage/>:tab==="dreams"?<DreamMapPage/>:tab==="routines"?<Routines/>:tab==="checklists"?<Checklists/>:tab==="connections"?<Connections/>:<Bucket/>}</div>}
+type Tab="goals"|"dreams"|"routines"|"checklists"|"bucket"|"connections"|"habitos";
+function LifePage(){const[tab,setTab]=useState<Tab>(()=>{if(typeof window==="undefined")return "goals";const requested=new URLSearchParams(window.location.search).get("tab");return ["goals","dreams","routines","checklists","bucket","connections","habitos"].includes(requested??"")?(requested as Tab):"goals";});const selectTab=(next:Tab)=>{setTab(next);if(typeof window!=="undefined"){const url=new URL(window.location.href);url.searchParams.set("tab",next);window.history.replaceState(window.history.state,"",url.toString());}};return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Vida <HelpTip helpKey="life" /></h1><p className="text-sm text-muted-foreground">Objetivos, Mapa de Sueños, rutinas, experiencias y conexiones entre tus áreas.</p></div><div className="flex flex-wrap gap-1.5">{([["goals","Metas",Flag],["habitos","Hábitos",Activity],["dreams","Mapa de Sueños",Sparkles],["routines","Rutinas",ListTodo],["checklists","Checklists",CheckSquare],["bucket","Bucket List",Flag],["connections","Conexiones",GitBranch]] as const).map(([id,label,I])=><button key={id} type="button" onClick={()=>selectTab(id)} className={"rounded-full border px-3 py-1.5 text-xs "+(tab===id?"border-primary bg-primary/10":"border-border") }><I className="mr-1 inline h-3.5 w-3.5"/>{label}</button>)}</div>{tab==="habitos"?<HabitsPage embedded/>:tab==="goals"?<GoalsPage/>:tab==="dreams"?<DreamMapPage/>:tab==="routines"?<Routines/>:tab==="checklists"?<Checklists/>:tab==="connections"?<Connections/>:<Bucket/>}</div>}
 
 function Connections(){
  const goals=useLGList("life_goals");
