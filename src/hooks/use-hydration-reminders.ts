@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useProfile } from "@/hooks/use-profile";
+import { useHydrationMutations } from "@/hooks/use-hydration";
 import { WATER_GLASS_ML } from "@/domain/health";
 
 type HydrationPreferences = {
@@ -57,6 +58,9 @@ function scheduledTimes(start: string, end: string, interval: number) {
 export function useHydrationReminders() {
   const profile = useProfile();
   const [tick, setTick] = useState(0);
+  const current = bogotaNow();
+  const currentDate = `${current.year}-${current.month}-${current.day}`;
+  const hydration = useHydrationMutations(currentDate);
   const preferences = (profile.data?.notification_preferences?.hydration ?? DEFAULTS) as HydrationPreferences;
   const config = {
     enabled: preferences.enabled ?? DEFAULTS.enabled,
@@ -105,8 +109,24 @@ export function useHydrationReminders() {
       if (config.background_push) return;
 
       const title = "💧 Pausa de hidratación";
-      const body = `Toma ${config.amount_ml} ml de agua y regístralos en Salud.`;
-      toast(title, { description: body, duration: 60_000 });
+      const body = `Toma ${config.amount_ml} ml de agua. Cuando termines, regístralos en Salud.`;
+      let reminderId: string | number;
+      reminderId = toast(title, {
+        description: body,
+        duration: 60_000,
+        closeButton: true,
+        action: {
+          label: `Registrar ${config.amount_ml} ml`,
+          onClick: () => {
+            void hydration.create.mutateAsync({
+              beverage_type: "water",
+              amount_ml: config.amount_ml,
+              note: "Pausa de hidratación",
+              icon: "💧",
+            }).then(() => toast.dismiss(reminderId)).catch(() => undefined);
+          },
+        },
+      });
       if ("Notification" in window && Notification.permission === "granted") {
         try { new Notification(title, { body, tag: `pos:hydration:${date}:${due}` }); } catch { /* The in-app toast remains available. */ }
       }
@@ -118,5 +138,5 @@ export function useHydrationReminders() {
       }
     };
     void notify();
-  }, [config.amount_ml, config.enabled, config.interval_minutes, config.start_time, config.end_time, config.background_push, profile.data?.id, profile.isLoading, tick, times]);
+  }, [config.amount_ml, config.enabled, config.interval_minutes, config.start_time, config.end_time, config.background_push, hydration.create, profile.data?.id, profile.isLoading, tick, times]);
 }
