@@ -46,7 +46,7 @@ export const Route = createFileRoute("/_authenticated/habitos")({
 
 const UNCATEGORIZED = "__uncategorized__";
 
-export function HabitsPage() {
+export function HabitsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { date } = useGlobalDate();
   const [activeTab, setActiveTab] = useState("registro");
   useEffect(() => {
@@ -135,7 +135,7 @@ export function HabitsPage() {
 
   return (
     <div className="space-y-5">
-      <GlobalDateHeader />
+      {!embedded && <GlobalDateHeader />}
       <HabitInsightsPanel date={date} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
