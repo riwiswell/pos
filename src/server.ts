@@ -6,7 +6,7 @@ type ChatRole="system"|"user"|"assistant";
 type WorkersAiBinding={
  run:(model:string,input:{messages:Array<{role:ChatRole;content:string}>;max_tokens?:number;temperature?:number})=>Promise<unknown>;
 };
-type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
+type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;STRAVA_CLIENT_ID?:string;STRAVA_CLIENT_SECRET?:string;STRAVA_TOKEN_ENCRYPTION_KEY?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
 type ServerEntry={fetch:(request:Request,env:unknown,ctx:unknown)=>Promise<Response>|Response};
 const ALLOWED_PUSH_HOSTS = [
  "fcm.googleapis.com",
@@ -761,8 +761,160 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
  }
 }
 
+const STRAVA_READ_SCOPES = "activity:read_all";
+function stravaConfigured(env:Env){return Boolean(env.STRAVA_CLIENT_ID&&env.STRAVA_CLIENT_SECRET&&env.STRAVA_TOKEN_ENCRYPTION_KEY);}
+function stravaBase64Encode(bytes:Uint8Array){return btoa(String.fromCharCode(...bytes));}
+function stravaBase64Decode(value:string){return Uint8Array.from(atob(value),(char)=>char.charCodeAt(0));}
+async function stravaCryptoKey(secret:string){
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));
+ return crypto.subtle.importKey("raw",digest,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+}
+async function encryptStravaToken(secret:string,token:string){
+ const key=await stravaCryptoKey(secret);const iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(token));
+ return stravaBase64Encode(iv)+"."+stravaBase64Encode(new Uint8Array(encrypted));
+}
+async function decryptStravaToken(secret:string,value:string){
+ const parts=value.split(".");if(parts.length!==2)throw new Error("El token cifrado de Strava no tiene un formato válido.");
+ const key=await stravaCryptoKey(secret);const iv=stravaBase64Decode(parts[0]);const encrypted=stravaBase64Decode(parts[1]);
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,encrypted);
+ return new TextDecoder().decode(plain);
+}
+function stravaRedirect(request:Request,result:"connected"|"error"|"denied"){
+ const target=new URL("/vida",request.url);target.searchParams.set("strava",result);return Response.redirect(target.toString(),302);
+}
+async function readStravaConnection(env:Env,userId:string){
+ const response=await supabaseFetch(env,"strava_connections?user_id=eq."+encodeURIComponent(userId)+"&select=*&limit=1");
+ if(!response.ok){const detail=await response.text();if(response.status===404||detail.includes("strava_connections"))throw new Error("Falta ejecutar el SQL de conexión Strava en la base original de POS.");throw new Error("No se pudo leer la conexión Strava: "+detail.slice(0,240));}
+ const rows=await response.json() as any[];return rows[0]??null;
+}
+async function buildStravaSummary(env:Env,userId:string,year:string,connection:any):Promise<any>{
+ const start=year+"-01-01T00:00:00.000Z";const end=(Number(year)+1)+"-01-01T00:00:00.000Z";
+ const rows:any[]=[];
+ for(let offset=0;offset<20000;offset+=1000){
+  const path="strava_activities?user_id=eq."+encodeURIComponent(userId)+"&start_date_local=gte."+encodeURIComponent(start)+"&start_date_local=lt."+encodeURIComponent(end)+"&select=sport_type,start_date_local,distance_m,moving_time_s&order=start_date_local.asc&limit=1000&offset="+offset;
+  const response=await supabaseFetch(env,path);if(!response.ok)throw new Error("No se pudieron leer las actividades sincronizadas de Strava.");
+  const page=await response.json() as any[];rows.push(...page);if(page.length<1000)break;
+ }
+ const rideTypes=new Set(["ride","mountainbikeride","gravelride","ebikeride","emountainbikeride","virtualride","velomobile","handcycle","cyclocross"]);
+ const walkTypes=new Set(["walk","hike"]);
+ let totalRideMeters=0;let totalWalkSeconds=0;
+ const rideMetersByMonth=new Map<string,number>();const walkSecondsByMonth=new Map<string,number>();
+ for(const row of rows){
+  const sport=String(row.sport_type||"").toLowerCase();const period=String(row.start_date_local||"").slice(0,7);
+  if(!/^\d{4}-\d{2}$/.test(period))continue;
+  const distance=Math.max(0,Number(row.distance_m)||0);const seconds=Math.max(0,Number(row.moving_time_s)||0);
+  if(rideTypes.has(sport)){totalRideMeters+=distance;rideMetersByMonth.set(period,(rideMetersByMonth.get(period)||0)+distance);}
+  if(walkTypes.has(sport)){totalWalkSeconds+=seconds;walkSecondsByMonth.set(period,(walkSecondsByMonth.get(period)||0)+seconds);}
+ }
+ const rideByMonth=[...rideMetersByMonth.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([period,meters])=>({period,amount:Math.round(meters/10)/100}));
+ const walkByMonth=[...walkSecondsByMonth.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([period,seconds])=>({period,amount:Math.round(seconds/60)}));
+ return {connected:true,athleteName:connection.athlete_name||null,lastSyncedAt:connection.last_synced_at||null,rideKm:Math.round(totalRideMeters/10)/100,walkMinutes:Math.round(totalWalkSeconds/60),rideByMonth,walkByMonth,activities:rows.length};
+}
+async function handleStravaConnect(request:Request,env:Env){
+ if(request.method!=="POST")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ if(!stravaConfigured(env))return json({error:"Configura STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET y STRAVA_TOKEN_ENCRYPTION_KEY como secretos del Worker de POS."},503);
+ const state=stravaBase64Encode(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+ const stateResponse=await supabaseFetch(env,"strava_oauth_states",{method:"POST",body:JSON.stringify({state,user_id:user.id,expires_at:new Date(Date.now()+10*60*1000).toISOString()})});
+ if(!stateResponse.ok)return json({error:"No se pudo iniciar el estado privado de autorización. Comprueba que ejecutaste el SQL de Strava."},503);
+ const redirectUri=new URL("/api/strava/callback",request.url).toString();
+ const authorize=new URL("https://www.strava.com/oauth/authorize");
+ authorize.searchParams.set("client_id",String(env.STRAVA_CLIENT_ID));authorize.searchParams.set("redirect_uri",redirectUri);
+ authorize.searchParams.set("response_type","code");authorize.searchParams.set("approval_prompt","auto");
+ authorize.searchParams.set("scope",STRAVA_READ_SCOPES);authorize.searchParams.set("state",state);
+ return json({authorizationUrl:authorize.toString()});
+}
+async function handleStravaCallback(request:Request,env:Env){
+ const url=new URL(request.url);if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ if(url.searchParams.has("error"))return stravaRedirect(request,"denied");
+ const state=url.searchParams.get("state")||"";const code=url.searchParams.get("code")||"";
+ if(!state||!code||!stravaConfigured(env))return stravaRedirect(request,"error");
+ try{
+  const lookup=await supabaseFetch(env,"strava_oauth_states?state=eq."+encodeURIComponent(state)+"&select=state,user_id,expires_at&limit=1");
+  if(!lookup.ok)return stravaRedirect(request,"error");const rows=await lookup.json() as any[];const pending=rows[0];
+  if(!pending||Date.parse(pending.expires_at)<=Date.now())return stravaRedirect(request,"error");
+  const removed=await supabaseFetch(env,"strava_oauth_states?state=eq."+encodeURIComponent(state),{method:"DELETE"});if(!removed.ok)return stravaRedirect(request,"error");
+  const tokenBody=new URLSearchParams({client_id:String(env.STRAVA_CLIENT_ID),client_secret:String(env.STRAVA_CLIENT_SECRET),code,grant_type:"authorization_code"});
+  const tokenResponse=await fetch("https://www.strava.com/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:tokenBody.toString()});
+  if(!tokenResponse.ok)return stravaRedirect(request,"error");const tokens=await tokenResponse.json() as any;
+  if(!tokens.access_token||!tokens.refresh_token||!tokens.athlete?.id||!Number(tokens.expires_at))return stravaRedirect(request,"error");
+  const scopes=String(tokens.scope||url.searchParams.get("scope")||"").split(/[\s,]+/).map((scope)=>scope.trim()).filter(Boolean);
+  if(!scopes.includes("activity:read")&&!scopes.includes("activity:read_all"))return stravaRedirect(request,"denied");
+  const athleteName=[tokens.athlete.firstname,tokens.athlete.lastname].filter(Boolean).join(" ").trim();
+  const connection={user_id:pending.user_id,athlete_id:String(tokens.athlete.id),athlete_name:athleteName||null,scopes,access_token_ciphertext:await encryptStravaToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!,String(tokens.access_token)),refresh_token_ciphertext:await encryptStravaToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!,String(tokens.refresh_token)),token_expires_at:new Date(Number(tokens.expires_at)*1000).toISOString(),last_synced_at:null};
+  const saved=await supabaseFetch(env,"strava_connections?on_conflict=user_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify(connection)});
+  if(!saved.ok)return stravaRedirect(request,"error");
+  return stravaRedirect(request,"connected");
+ }catch(error){console.error("[strava] OAuth callback failed",error instanceof Error?error.message:"unknown error");return stravaRedirect(request,"error");}
+}
+async function handleStravaStatus(request:Request,env:Env){
+ if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ if(!stravaConfigured(env))return json({error:"La integración Strava necesita sus credenciales en los secretos del Worker."},503);
+ try{
+  const connection=await readStravaConnection(env,user.id);if(!connection)return json({connected:false});
+  const year=String(new URL(request.url).searchParams.get("year")||new Date().getFullYear());
+  if(!/^\d{4}$/.test(year))return json({error:"El año solicitado no es válido."},400);
+  return json({connected:true,summary:await buildStravaSummary(env,user.id,year,connection)});
+ }catch(error){return json({error:error instanceof Error?error.message:"No se pudo consultar la conexión Strava."},503);}
+}
+async function handleStravaSync(request:Request,env:Env){
+ if(request.method!=="POST")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ if(!stravaConfigured(env))return json({error:"Configura los secretos de Strava en el Worker de POS antes de sincronizar."},503);
+ let body:any={};try{body=await request.json()}catch{return json({error:"JSON no válido"},400)}
+ const year=String(body.year||new Date().getFullYear());const force=body.force===true;
+ if(!/^\d{4}$/.test(year)||Number(year)<2000||Number(year)>2100)return json({error:"El año de sincronización no es válido."},400);
+ try{
+  const connection=await readStravaConnection(env,user.id);if(!connection)return json({error:"Primero conecta Strava con tu cuenta."},409);
+  const lastSync=Date.parse(String(connection.last_synced_at||""));
+  if(!force&&Number.isFinite(lastSync)&&Date.now()-lastSync<15*60*1000){return json({summary:await buildStravaSummary(env,user.id,year,connection),skipped:"recent-sync"});}
+  let accessToken=await decryptStravaToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!,String(connection.access_token_ciphertext));
+  const expiry=Date.parse(String(connection.token_expires_at||""));
+  if(!Number.isFinite(expiry)||expiry<=Date.now()+60*60*1000){
+   const refreshBody=new URLSearchParams({client_id:String(env.STRAVA_CLIENT_ID),client_secret:String(env.STRAVA_CLIENT_SECRET),grant_type:"refresh_token",refresh_token:await decryptStravaToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!,String(connection.refresh_token_ciphertext))});
+   const refreshed=await fetch("https://www.strava.com/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:refreshBody.toString()});
+   if(!refreshed.ok)return json({error:"Strava no pudo renovar el permiso. Desconecta y vuelve a conectar la cuenta."},502);
+   const next=await refreshed.json() as any;if(!next.access_token||!next.refresh_token||!Number(next.expires_at))return json({error:"Strava devolvió una renovación incompleta."},502);
+   accessToken=String(next.access_token);
+   const refreshedRow=await supabaseFetch(env,"strava_connections?user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",body:JSON.stringify({access_token_ciphertext:await encryptStravaToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!,String(next.access_token)),refresh_token_ciphertext:await encryptStravaToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!,String(next.refresh_token)),token_expires_at:new Date(Number(next.expires_at)*1000).toISOString()})});
+   if(!refreshedRow.ok)throw new Error("No se pudo guardar la renovación segura del token de Strava.");
+  }
+  const apiBase=Date.now()>=Date.UTC(2027,0,4)?"https://api-v3.strava.com":"https://www.strava.com/api/v3";
+  const start=year+"-01-01";let imported=0;let exhausted=false;
+  for(let page=1;page<=25;page++){
+   const endpoint=new URL(apiBase+"/athlete/activities");endpoint.searchParams.set("page",String(page));endpoint.searchParams.set("per_page","200");
+   const response=await fetch(endpoint.toString(),{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+   if(!response.ok)return json({error:"Strava respondió con el estado "+response.status+" al consultar tus actividades."},502);
+   const activities=await response.json() as any[];if(!Array.isArray(activities)||activities.length===0){exhausted=true;break;}
+   const rows=activities.filter((activity)=>String(activity.start_date_local||activity.start_date||"").slice(0,4)===year).map((activity)=>({
+    user_id:user.id,activity_id:String(activity.id_str||activity.id),activity_name:String(activity.name||""),
+    sport_type:String(activity.sport_type||activity.type||""),start_date_local:String(activity.start_date_local||activity.start_date),
+    distance_m:Math.max(0,Number(activity.distance)||0),moving_time_s:Math.max(0,Math.trunc(Number(activity.moving_time)||0)),
+   })).filter((activity)=>activity.activity_id&&activity.start_date_local&&activity.start_date_local.slice(0,10)>=start);
+   if(rows.length){
+    const saved=await supabaseFetch(env,"strava_activities?on_conflict=user_id%2Cactivity_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
+    if(!saved.ok)throw new Error("No se pudieron guardar las actividades de Strava.");
+    imported+=rows.length;
+   }
+   const oldest=String(activities[activities.length-1]?.start_date_local||activities[activities.length-1]?.start_date||"");
+   if(activities.length<200||oldest.slice(0,4)<year){exhausted=true;break;}
+  }
+  if(!exhausted)return json({error:"La sincronización encontró más de 5.000 actividades y necesita continuar en otra pasada. Vuelve a pulsar Sincronizar."},503);
+  const lastSyncedAt=new Date().toISOString();
+  const updated=await supabaseFetch(env,"strava_connections?user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",body:JSON.stringify({last_synced_at:lastSyncedAt})});
+  if(!updated.ok)throw new Error("No se pudo guardar la fecha de sincronización de Strava.");
+  const nextConnection={...connection,last_synced_at:lastSyncedAt};
+  return json({summary:await buildStravaSummary(env,user.id,year,nextConnection),imported});
+ }catch(error){console.error("[strava] sync failed",error instanceof Error?error.message:"unknown error");return json({error:error instanceof Error?error.message:"No fue posible sincronizar Strava."},503);}
+}
 async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
  const url=new URL(request.url);
+ if(url.pathname==="/api/strava/connect")return handleStravaConnect(request,env);
+ if(url.pathname==="/api/strava/callback")return handleStravaCallback(request,env);
+ if(url.pathname==="/api/strava/status")return handleStravaStatus(request,env);
+ if(url.pathname==="/api/strava/sync")return handleStravaSync(request,env);
  if(url.pathname==="/api/learning-cover-image")return handleLearningCoverImage(request,ctx);
  if(url.pathname==="/api/learning-cover")return handleLearningCover(request);
  if(url.pathname==="/api/steam/library")return handleSteamLibrary(request,env);

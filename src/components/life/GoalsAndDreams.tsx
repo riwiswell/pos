@@ -13,6 +13,8 @@ import { useLGList, useLGMutations } from "@/hooks/use-life-graph";
 import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { privateMediaService } from "@/services/private-media.service";
 import { todayISO } from "@/lib/date";
+import { useHabits, useLogsRange } from "@/hooks/use-habits";
+import { StravaGoalsConnection, type StravaGoalSummary } from "@/components/life/StravaGoalsConnection";
 
 const GOAL_META_PREFIX = "pos-goal:v1:";
 type GoalHistory = { period: string; amount: number; note?: string; source?: string };
@@ -68,7 +70,7 @@ function sumHistory(meta: GoalMeta, period?: string) {
   return meta.startValue + meta.history.reduce((sum, item) => sum + (period && item.period !== period ? 0 : item.amount), 0);
 }
 function progressPercent(value: number, target: number | null) {
-  return target && target > 0 ? Math.min(100, Math.max(0, value / target * 100)) : 0;
+  return target && target > 0 ? Math.max(0, value / target * 100) : 0;
 }
 function formatGoalPeriod(period: string) {
   const match = /^(\d{4})-(\d{2})$/.exec(period);
@@ -83,13 +85,19 @@ function formatGoalDate(value: string) {
     ? value
     : parsed.toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
 }
-function confirmedBookHistory(plan: string[]): GoalHistory[] {
-  return plan.slice(0, 3).map((book, index) => ({
-    period: `2026-${String(index + 1).padStart(2, "0")}`,
-    amount: 1,
-    note: book.replace(/^[^:]+:\s*/, ""),
-    source: "Lectura confirmada por Ricardo",
-  }));
+function normalizeGoalText(value: unknown) {
+  return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es").replace(/[^a-z0-9]+/g, " ").trim();
+}
+function monthsThrough(year: string, monthKey: string): string[] {
+  const lastMonth = Math.max(1, Math.min(12, Number(monthKey.slice(5, 7)) || 12));
+  return Array.from({ length: lastMonth }, (_, index) => year + "-" + String(index + 1).padStart(2, "0"));
+}
+function bookMatchesPlan(book: any, planEntry: string) {
+  const expected = normalizeGoalText(planEntry.replace(/^[^:]+:\s*/, "").replace(/\([^)]*\)/g, ""));
+  const title = normalizeGoalText(book?.title);
+  const author = normalizeGoalText(book?.author);
+  if (!expected || title.length < 8) return false;
+  return expected.includes(title) || title.includes(expected) || Boolean(author && author.length > 3 && expected.includes(author) && title.length > 8);
 }
 function isImportedGoal(goal: any) {
   return IMPORTED_GOALS.some((seed) => seed.title === goal?.title);
@@ -135,7 +143,7 @@ const IMPORTED_GOALS = [
     area: "Salud",
     status: "active",
     target_date: "2026-12-31",
-    notes: "Meta anual: recorrer 1.500 km en bicicleta.",
+    notes: "Meta anual de 1.500 km. El avance procede de actividades de ciclismo sincronizadas desde Strava.",
     meta: { target: 1500, unit: "km", period: "annual", category: "Salud", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
   },
   {
@@ -143,7 +151,7 @@ const IMPORTED_GOALS = [
     area: "Salud",
     status: "active",
     target_date: "2026-12-31",
-    notes: "El Excel plantea 250 minutos para el año. La columna de avance está rotulada de forma inconsistente como kilómetros y contiene 44 registros; no los convertimos a minutos porque la unidad no es verificable.",
+    notes: "Meta anual de 250 minutos. El avance procede de actividades de caminata sincronizadas desde Strava; no se convierten registros de otra unidad.",
     meta: { target: 250, unit: "minutos", period: "annual", category: "Salud", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
   },
   {
@@ -159,32 +167,32 @@ const IMPORTED_GOALS = [
     area: "Aprendizaje",
     status: "active",
     target_date: "2026-12-31",
-    notes: "Objetivo del Excel: estudiar 6 días al mes. Registros mensuales importados: enero 6, febrero 6, marzo 8, abril 6 y mayo 7 (33 días).",
-    meta: { target: 6, unit: "días de estudio", period: "monthly", category: "Idiomas", startValue: 0, history: seededHistory([6, 6, 8, 6, 7]), importedFrom: "Planificador 2026.xlsx" },
+    notes: "Objetivo anual del Planificador 2026: 24 días de estudio. Avance real: 33 días (137,5 %).",
+    meta: { target: 24, unit: "días de estudio", period: "annual", category: "Idiomas", startValue: 0, history: seededHistory([6, 6, 8, 6, 7]), importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Estudiar Francés",
     area: "Aprendizaje",
     status: "active",
     target_date: "2026-12-31",
-    notes: "Objetivo del Excel: estudiar 15 días al mes. Registros mensuales importados: enero 9, febrero 10, marzo 0, abril 0, mayo 0, junio 14 y julio 6 (39 días).",
-    meta: { target: 15, unit: "días de estudio", period: "monthly", category: "Idiomas", startValue: 0, history: seededHistory([9, 10, 0, 0, 0, 14, 6]), importedFrom: "Planificador 2026.xlsx" },
+    notes: "Objetivo anual del Planificador 2026: 180 días de estudio (15 al mes). Avance real: 39 días.",
+    meta: { target: 180, unit: "días de estudio", period: "annual", category: "Idiomas", startValue: 0, history: seededHistory([9, 10, 0, 0, 0, 14, 6]), importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Estudiar Italiano",
     area: "Aprendizaje",
     status: "active",
     target_date: "2026-12-31",
-    notes: "Objetivo del Excel: estudiar 8 días al mes. Registros mensuales importados: enero 8 y febrero 6 (14 días).",
-    meta: { target: 8, unit: "días de estudio", period: "monthly", category: "Idiomas", startValue: 0, history: seededHistory([8, 6]), importedFrom: "Planificador 2026.xlsx" },
+    notes: "Objetivo anual del Planificador 2026: 96 días de estudio (8 al mes). Avance real: 14 días.",
+    meta: { target: 96, unit: "días de estudio", period: "annual", category: "Idiomas", startValue: 0, history: seededHistory([8, 6]), importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Estudiar Portugués",
     area: "Aprendizaje",
     status: "active",
     target_date: "2026-12-31",
-    notes: "Objetivo del Excel: estudiar 5 días al mes. Registros mensuales importados: enero 6, febrero 5, marzo 23, abril 20, mayo 13 y junio 2 (69 días).",
-    meta: { target: 5, unit: "días de estudio", period: "monthly", category: "Idiomas", startValue: 0, history: seededHistory([6, 5, 23, 20, 13, 2]), importedFrom: "Planificador 2026.xlsx" },
+    notes: "Objetivo anual del Planificador 2026: 60 días de estudio. El detalle diario confirma 78 días únicos (6, 5, 23, 23, 19 y 2 por mes). Las 78 fechas del archivo Duolingo coinciden exactamente con HAB-008; son las mismas prácticas, no 78 adicionales.",
+    meta: { target: 60, unit: "días de estudio", period: "annual", category: "Idiomas", startValue: 0, history: seededHistory([6, 5, 23, 23, 19, 2]).map((entry) => ({ ...entry, source: "POS_Habitos_Historicos_Preparacion.xlsx + Historial_Duolingo_164_practicas_preparacion.xlsx" })), importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Leer 12 libros personales",
@@ -192,7 +200,7 @@ const IMPORTED_GOALS = [
     status: "active",
     target_date: "2026-12-31",
     notes: "Uno por mes. Lista del Planificador 2026:\n" + PERSONAL_BOOKS.join("\n"),
-    meta: { target: 12, unit: "libros", period: "annual", category: "Lectura personal", startValue: 0, history: confirmedBookHistory(PERSONAL_BOOKS), importedFrom: "Planificador 2026.xlsx" },
+    meta: { target: 12, unit: "libros", period: "annual", category: "Lectura personal", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Leer 12 libros de estudio de arte",
@@ -200,23 +208,23 @@ const IMPORTED_GOALS = [
     status: "active",
     target_date: "2026-12-31",
     notes: "Uno por mes para estudiar arte. Lista del Planificador 2026:\n" + ART_BOOKS.join("\n"),
-    meta: { target: 12, unit: "libros", period: "annual", category: "Estudio de arte", startValue: 0, history: confirmedBookHistory(ART_BOOKS), importedFrom: "Planificador 2026.xlsx" },
+    meta: { target: 12, unit: "libros", period: "annual", category: "Estudio de arte", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
   },
   {
     title: "Intimidad: mínimo 10 días al mes",
     area: "Relaciones",
     status: "active",
     target_date: "2026-12-31",
-    notes: "Meta privada del Excel: al menos 10 días al mes. Se importan 8 registros de enero a mayo (3, 1, 0, 2 y 2).",
-    meta: { target: 10, unit: "días", period: "monthly", category: "Relaciones", startValue: 0, history: seededHistory([3, 1, 0, 2, 2]), importedFrom: "Planificador 2026.xlsx" },
+    notes: "Objetivo privado de al menos 10 días al mes. El avance se toma del hábito Intimidad en Hábitos; una fecha completada cuenta una sola vez.",
+    meta: { target: 10, unit: "días", period: "monthly", category: "Relaciones", startValue: 0, history: [], importedFrom: "POS_Habitos_Historicos_Preparacion.xlsx" },
   },
   {
     title: "Cita / Tiempo de Calidad con Angie",
     area: "Relaciones",
     status: "active",
     target_date: "2026-12-31",
-    notes: "Registra aquí las citas que sí se realizaron. Los eventos programados no cuentan como citas completadas.",
-    meta: { target: 52, unit: "citas", period: "annual", category: "Relaciones", startValue: 0, history: [], importedFrom: "Planificador 2026.xlsx" },
+    notes: "Indicador de conexión con Angie. Usa el hábito Cita / Tiempo de Calidad y las interacciones registradas en Relaciones; cuenta días por mes, sin imponer una cuota artificial de citas.",
+    meta: { target: null, unit: "días de conexión", period: "annual", category: "Relaciones", startValue: 0, history: [], importedFrom: "POS_Habitos_Historicos_Preparacion.xlsx" },
   },
   {
     title: "Correr / trotar (objetivo pausado)",
@@ -231,7 +239,17 @@ const IMPORTED_GOALS = [
 export function GoalsPage() {
   const q = useLGList("life_goals");
   const m = useLGMutations("life_goals");
+  const learningItemsQuery = useLGList("learning_items");
+  const learningSessionsQuery = useLGList("learning_sessions", "session_date");
+  const languageProfilesQuery = useLGList("language_profiles");
+  const relationshipsQuery = useLGList("relationships");
+  const relationshipInteractionsQuery = useLGList("relationship_interactions", "interaction_on");
+  const privateGoalHistoryQuery = useLGList("life_goal_private_history_days", "occurred_on");
+  const habitsQuery = useHabits(true);
   const { date } = useGlobalDate();
+  const year = date.slice(0, 4);
+  const habitLogsQuery = useLogsRange(year + "-01-01", date, Boolean(date));
+  const [stravaSummary, setStravaSummary] = useState<StravaGoalSummary | null>(null);
   const seeded = useRef(false);
   const [editing, setEditing] = useState<any>(null);
   const [title, setTitle] = useState("");
@@ -274,24 +292,27 @@ export function GoalsPage() {
             const patch: Record<string, unknown> = {};
             let historyChanged = false;
 
-            if (seed.title === "Leer 12 libros personales" || seed.title === "Leer 12 libros de estudio de arte") {
-              const plan = seed.title === "Leer 12 libros personales" ? PERSONAL_BOOKS : ART_BOOKS;
-              for (let index = 0; index < 3; index += 1) {
-                const period = `2026-${String(index + 1).padStart(2, "0")}`;
-                const recorded = nextMeta.history
-                  .filter((entry) => entry.period === period)
-                  .reduce((sum, entry) => sum + entry.amount, 0);
-                if (recorded < 1) {
-                  nextMeta.history = nextMeta.history.filter((entry) => entry.period !== period);
-                  nextMeta.history.push({
-                    period,
-                    amount: 1,
-                    note: plan[index].replace(/^[^:]+:\s*/, ""),
-                    source: "Lectura confirmada por Ricardo",
-                  });
-                  historyChanged = true;
-                }
+
+
+            const desiredMeta = seed.meta as GoalMeta;
+            if (meta.importedFrom === "Planificador 2026.xlsx" || meta.importedFrom === "POS_Habitos_Historicos_Preparacion.xlsx") {
+              if (nextMeta.target !== desiredMeta.target || nextMeta.unit !== desiredMeta.unit || nextMeta.period !== desiredMeta.period || nextMeta.category !== desiredMeta.category) {
+                nextMeta.target = desiredMeta.target;
+                nextMeta.unit = desiredMeta.unit;
+                nextMeta.period = desiredMeta.period;
+                nextMeta.category = desiredMeta.category;
+                historyChanged = true;
               }
+            }
+            if (seed.title === "Leer 12 libros personales" || seed.title === "Leer 12 libros de estudio de arte") {
+              const cleanHistory = nextMeta.history.filter((entry) => entry.source !== "Lectura confirmada por Ricardo");
+              if (cleanHistory.length !== nextMeta.history.length) { nextMeta.history = cleanHistory; historyChanged = true; }
+            }
+            if (seed.title === "Intimidad: mínimo 10 días al mes" || seed.title === "Cita / Tiempo de Calidad con Angie") {
+              const seedHistory = desiredMeta.history;
+              const otherHistory = nextMeta.history.filter((entry) => !["Planificador 2026.xlsx", "POS_Habitos_Historicos_Preparacion.xlsx"].includes(String(entry.source || "")));
+              const nextHistory = [...otherHistory, ...seedHistory];
+              if (JSON.stringify(nextMeta.history) !== JSON.stringify(nextHistory)) { nextMeta.history = nextHistory; historyChanged = true; }
             }
 
             if (seed.title === "Recorrer 1.500 km en bicicleta") {
@@ -355,7 +376,7 @@ export function GoalsPage() {
           added += 1;
         }
         if (added) toast.success("Tus objetivos del Planificador 2026 ya están en POS.");
-        else if (repaired) toast.success("Se actualizaron los avances confirmados y la meta de bicicleta.");
+        else if (repaired) toast.success("Se corrigieron objetivos e historiales importados de VIDA.");
       } catch (error) {
         seeded.current = false;
         toast.error(error instanceof Error ? "No se pudieron cargar todas las metas: " + error.message : "No se pudieron cargar todas las metas.");
@@ -429,16 +450,176 @@ export function GoalsPage() {
   };
 
   const goals = q.data || [];
+  const derivedByGoal = useMemo(() => {
+    const result = new Map<string, { meta: GoalMeta; source: string; note: string }>();
+    const items = learningItemsQuery.data ?? [];
+    const sessions = learningSessionsQuery.data ?? [];
+    const relationships = relationshipsQuery.data ?? [];
+    const interactions = relationshipInteractionsQuery.data ?? [];
+    const privateGoalHistory = privateGoalHistoryQuery.data ?? [];
+    const habits = habitsQuery.data ?? [];
+    const habitLogs = habitLogsQuery.data ?? [];
+    const periods = monthsThrough(year, monthKey);
+    const makeHistory = (counts: Map<string, number>, source: string, includeZeros = false) => periods
+      .filter((period) => includeZeros || (counts.get(period) ?? 0) > 0)
+      .map((period) => ({ period, amount: counts.get(period) ?? 0, source }));
+    const languageGoals: Record<string, { target: number; locales: string[]; codes: string[] }> = {
+      "estudiar ingles": { target: 24, codes: ["en"], locales: ["en-US", "en-GB", "en-CA", "en-AU", "en-NZ"] },
+      "estudiar portugues": { target: 60, codes: ["pt"], locales: ["pt-BR", "pt-PT"] },
+      "estudiar frances": { target: 180, codes: ["fr"], locales: ["fr-FR", "fr-CA", "fr-BE", "fr-CH"] },
+      "estudiar italiano": { target: 96, codes: ["it"], locales: ["it-IT", "it-CH"] },
+    };
+    const completionDatesByBook = new Map<string, string[]>();
+    for (const session of sessions) {
+      if (session.activity_type === "book_completion" && session.learning_item_id && String(session.session_date || "").startsWith(year)) {
+        const id = String(session.learning_item_id);
+        completionDatesByBook.set(id, [...(completionDatesByBook.get(id) ?? []), String(session.session_date)]);
+      }
+    }
+    const completedBooks = items.filter((item: any) => item.kind === "book" && (
+      item.status === "completed" || Number(item.progress) >= 100 || completionDatesByBook.has(String(item.id))
+    ));
+    const buildReadingMeta = (base: GoalMeta, plan: string[]) => {
+      const byBook = new Map<string, { date: string; title: string }>();
+      for (const book of completedBooks) {
+        if (!plan.some((entry) => bookMatchesPlan(book, entry))) continue;
+        const dates = completionDatesByBook.get(String(book.id)) ?? [];
+        const completionDate = dates.sort()[0] || String(book.completed_on || "").slice(0, 10);
+        if (!completionDate.startsWith(year) || completionDate > date) continue;
+        const identity = normalizeGoalText(book.title) || String(book.id);
+        if (!byBook.has(identity)) byBook.set(identity, { date: completionDate, title: String(book.title || "Libro terminado") });
+      }
+      const counts = new Map<string, number>();
+      for (const book of byBook.values()) {
+        const period = book.date.slice(0, 7);
+        counts.set(period, (counts.get(period) ?? 0) + 1);
+      }
+      return {
+        meta: { ...base, target: 12, unit: "libros", period: "annual" as const, startValue: 0, history: makeHistory(counts, "Aprendizaje → Libros") },
+        note: byBook.size + " libros terminados verificados en Aprendizaje → Libros; cada título se cuenta una sola vez.",
+      };
+    };
+    for (const goal of goals) {
+      const base = readGoalMeta(goal);
+      const key = normalizeGoalText(goal.title);
+      const language = languageGoals[key];
+      if (language) {
+        const profiles = (languageProfilesQuery.data ?? []).filter((profile: any) =>
+          language.codes.includes(String(profile.language_code || "").toLowerCase()) || language.locales.includes(String(profile.locale_code || ""))
+        );
+        const locales = new Set([...language.locales, ...profiles.map((profile: any) => String(profile.locale_code || "")).filter(Boolean)]);
+        const counts = new Map<string, number>();
+        const actualDaysByMonth = new Map<string, Set<string>>();
+        for (const session of sessions) {
+          const sessionDate = String(session.session_date || "");
+          if (session.activity_type !== "language" || !locales.has(String(session.resource_url || "")) || !sessionDate.startsWith(year) || sessionDate > date) continue;
+          const period = sessionDate.slice(0, 7);
+          if (!actualDaysByMonth.has(period)) actualDaysByMonth.set(period, new Set<string>());
+          actualDaysByMonth.get(period)!.add(sessionDate);
+        }
+        const seededByMonth = new Map(base.history.filter((entry) => entry.period.startsWith(year)).map((entry) => [entry.period, entry.amount]));
+        for (const period of periods) {
+          const actual = actualDaysByMonth.get(period)?.size ?? 0;
+          const seeded = seededByMonth.get(period) ?? 0;
+          if (actual > 0 || seededByMonth.has(period)) counts.set(period, Math.max(actual, seeded));
+        }
+        const history = makeHistory(counts, "Planificador 2026 + Aprendizaje → Idiomas", true);
+        const actualTotal = [...actualDaysByMonth.values()].reduce((sum, days) => sum + days.size, 0);
+        const planTotal = [...seededByMonth.values()].reduce((sum, amount) => sum + amount, 0);
+        result.set(String(goal.id), {
+          meta: { ...base, target: language.target, unit: "días de estudio", period: "annual", category: "Idiomas", startValue: 0, history },
+          source: "Planificador 2026 + Aprendizaje → Idiomas",
+          note: "Se conserva el dato del planificador y se cotejan las sesiones de Aprendizaje por mes con el mayor valor, sin sumar días duplicados. Planificador: " + planTotal + " días; Aprendizaje: " + actualTotal + " días únicos.",
+        });
+        continue;
+      }
+      if (key === "leer 12 libros personales") {
+        const built = buildReadingMeta(base, PERSONAL_BOOKS);
+        result.set(String(goal.id), { ...built, source: "Aprendizaje → Libros" });
+        continue;
+      }
+      if (key === "leer 12 libros de estudio de arte") {
+        const built = buildReadingMeta(base, ART_BOOKS);
+        result.set(String(goal.id), { ...built, source: "Aprendizaje → Libros" });
+        continue;
+      }
+      if (key === "intimidad minimo 10 dias al mes") {
+        const habit = habits.find((entry: any) => normalizeGoalText(entry.name) === "intimidad");
+        const days = new Set(habitLogs.filter((log: any) => log.habit_id === habit?.id && (log.completed === true || Number(log.value) > 0))
+          .map((log: any) => String(log.date || "")).filter((logDate: string) => logDate.startsWith(year) && logDate <= date));
+        const historicalDays = new Set(privateGoalHistory.filter((entry: any) => entry.goal_key === "intimacy")
+          .map((entry: any) => String(entry.occurred_on || "").slice(0, 10))
+          .filter((day: string) => day.startsWith(year) && day <= date));
+        const allDays = new Set([...historicalDays, ...days]);
+        const counts = new Map<string, number>();
+        for (const day of allDays) {
+          const period = day.slice(0, 7);
+          counts.set(period, (counts.get(period) ?? 0) + 1);
+        }
+        const history = makeHistory(counts, "Historial privado + Hábitos → Intimidad", true);
+        result.set(String(goal.id), {
+          meta: { ...base, target: 10, unit: "días", period: "monthly", category: "Relaciones", startValue: 0, history },
+          source: "Hábitos → Intimidad + historial privado",
+          note: habit
+            ? "Se concilian " + historicalDays.size + " fechas históricas privadas con " + days.size + " fechas del hábito actual, sin duplicar días."
+            : "Se encontraron " + historicalDays.size + " fechas históricas privadas, pero no se encontró el hábito Intimidad para incorporar registros nuevos.",
+        });
+        continue;
+      }
+      if (key === "cita tiempo de calidad con angie") {
+        const angie = relationships.find((relation: any) => normalizeGoalText(relation.name).includes("angie") || normalizeGoalText(relation.name).includes("angela"));
+        const qualityHabit = habits.find((entry: any) => ["cita tiempo de calidad", "tiempo de calidad con angie"].includes(normalizeGoalText(entry.name)));
+        const habitDays = new Set(habitLogs.filter((log: any) => log.habit_id === qualityHabit?.id && (log.completed === true || Number(log.value) > 0))
+          .map((log: any) => String(log.date || "")).filter((logDate: string) => logDate.startsWith(year) && logDate <= date));
+        const interactionDays = new Set(interactions.filter((entry: any) => entry.relationship_id === angie?.id)
+          .map((entry: any) => String(entry.interaction_on || "")).filter((interactionDate: string) => interactionDate.startsWith(year) && interactionDate <= date));
+        const historicalDays = new Set(privateGoalHistory.filter((entry: any) => entry.goal_key === "quality_time_angie")
+          .map((entry: any) => String(entry.occurred_on || "").slice(0, 10))
+          .filter((day: string) => day.startsWith(year) && day <= date));
+        const allDays = new Set([...historicalDays, ...habitDays, ...interactionDays]);
+        const counts = new Map<string, number>();
+        for (const day of allDays) {
+          const period = day.slice(0, 7);
+          counts.set(period, (counts.get(period) ?? 0) + 1);
+        }
+        const history = makeHistory(counts, "Historial privado + Hábitos + Relaciones", true);
+        result.set(String(goal.id), {
+          meta: { ...base, target: null, unit: "días de conexión", period: "annual", category: "Relaciones", startValue: 0, history },
+          source: "Hábitos → Tiempo de Calidad + Relaciones → Angie",
+          note: "Se concilian " + historicalDays.size + " fechas históricas privadas, " + habitDays.size + " días del hábito y " + interactionDays.size + " días de interacción. El mismo día cuenta una sola vez.",
+        });
+        continue;
+      }
+      if (key === "caminar 250 minutos" || key === "recorrer 1 500 km en bicicleta") {
+        const isBike = key.startsWith("recorrer");
+        const months = isBike ? stravaSummary?.rideByMonth ?? [] : stravaSummary?.walkByMonth ?? [];
+        const counts = new Map(months.map((entry) => [entry.period, entry.amount]));
+        result.set(String(goal.id), {
+          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: makeHistory(counts, "Strava", false) },
+          source: "Strava",
+          note: stravaSummary?.connected
+            ? "Sincronizado desde Strava. " + (isBike ? stravaSummary.rideKm.toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " km de ciclismo." : stravaSummary.walkMinutes.toLocaleString("es-CO") + " minutos caminando.")
+            : "Conecta Strava para traer las actividades reales; no se aceptan avances manuales.",
+        });
+      }
+    }
+    return result;
+  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, year, date, monthKey, stravaSummary]);
+  const goalMeta = (goal: any) => derivedByGoal.get(String(goal.id))?.meta ?? readGoalMeta(goal);
+  const sourceManagedGoal = (goal: any) => {
+    const key = normalizeGoalText(goal.title);
+    return key.startsWith("estudiar ") || key.startsWith("leer 12 libros ") || key === "intimidad minimo 10 dias al mes" || key === "cita tiempo de calidad con angie" || key === "caminar 250 minutos" || key === "recorrer 1 500 km en bicicleta";
+  };
   const activeGoals = goals.filter((goal: any) => goal.status === "active");
   const pausedGoals = goals.filter((goal: any) => goal.status === "paused");
   const closedGoals = goals.filter((goal: any) => goal.status === "completed" || goal.status === "archived");
   const achievedActiveGoals = activeGoals.filter((goal: any) => {
-    const meta = readGoalMeta(goal);
+    const meta = goalMeta(goal);
     const measured = meta.period === "monthly" ? sumHistory(meta, monthKey) : sumHistory(meta);
     return meta.target != null && measured >= meta.target;
   }).length;
   const overallGoalCompletion = activeGoals.length ? Math.round(achievedActiveGoals / activeGoals.length * 100) : 0;
-  const totalReading = goals.filter((goal: any) => /Leer 12 libros/.test(goal.title)).reduce((sum: number, goal: any) => sum + sumHistory(readGoalMeta(goal)), 0);
+  const totalReading = goals.filter((goal: any) => /Leer 12 libros/.test(goal.title)).reduce((sum: number, goal: any) => sum + sumHistory(goalMeta(goal)), 0);
   const goalGroups = [
     { key: "Relaciones", label: "Relaciones", goals: activeGoals.filter((goal: any) => goal.area === "Relaciones") },
     { key: "Lectura", label: "Lectura", goals: activeGoals.filter((goal: any) => /Leer 12 libros/.test(goal.title)) },
@@ -482,6 +663,8 @@ export function GoalsPage() {
           </div>
         </div>
       </section>
+
+      <StravaGoalsConnection year={year} onSummaryChange={setStravaSummary} />
 
       {(showCreateForm || editing) && (
         <section className="glass space-y-3 rounded-2xl p-4">
@@ -543,14 +726,16 @@ export function GoalsPage() {
           </div>
           <div className="grid gap-3 xl:grid-cols-2">
             {group.goals.map((goal: any) => {
-              const meta = readGoalMeta(goal);
+              const view = derivedByGoal.get(String(goal.id));
+              const meta = goalMeta(goal);
               const annual = sumHistory(meta);
               const monthly = sumHistory(meta, monthKey);
               const measured = meta.period === "monthly" ? monthly : annual;
-              const percentage = progressPercent(measured, meta.target);
+              const hasTarget = meta.target != null;
+              const percentage = hasTarget ? progressPercent(measured, meta.target) : null;
               const history = [...meta.history].sort((a, b) => a.period.localeCompare(b.period));
-              const monthCount = new Set(history.map((entry) => entry.period)).size;
-              const remaining = Math.max(0, Number(meta.target || 0) - measured);
+              const monthCount = new Set(history.filter((entry) => entry.amount > 0).map((entry) => entry.period)).size;
+              const remaining = hasTarget ? Math.max(0, Number(meta.target) - measured) : null;
               const readingPlan = goal.title === "Leer 12 libros personales"
                 ? PERSONAL_BOOKS
                 : goal.title === "Leer 12 libros de estudio de arte"
@@ -558,7 +743,7 @@ export function GoalsPage() {
                   : [];
               const isMonthly = meta.period === "monthly";
               const hasGoalNotes = Boolean(goal.notes?.trim()) && !isImportedGoal(goal);
-              const isUnverifiedWalk = goal.title === "Caminar 250 minutos" && history.length === 0;
+              const sourceManaged = sourceManagedGoal(goal);
               const metricTitle = isMonthly ? `Este mes · ${formatGoalPeriod(monthKey)}` : "Avance anual";
               return (
                 <article key={goal.id} className="glass space-y-3 rounded-2xl p-4">
@@ -582,20 +767,21 @@ export function GoalsPage() {
                       <div>
                         <p className="text-[11px] text-muted-foreground">{metricTitle}</p>
                         <p className="mt-1 text-xl font-semibold tabular-nums">
-                          {measured.toLocaleString("es-CO")} <span className="text-sm font-normal text-muted-foreground">/ {meta.target == null ? "—" : meta.target.toLocaleString("es-CO")} {meta.unit}</span>
+                          {measured.toLocaleString("es-CO")}{hasTarget && <span className="text-sm font-normal text-muted-foreground"> / {meta.target!.toLocaleString("es-CO")} {meta.unit}</span>}{!hasTarget && <span className="text-sm font-normal text-muted-foreground"> {meta.unit}</span>}
                         </p>
                       </div>
-                      <p className="text-sm font-semibold tabular-nums">{percentage.toFixed(1)}%</p>
+                      {percentage !== null && <p className="text-sm font-semibold tabular-nums">{percentage.toFixed(1)}%</p>}
                     </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-primary transition-all" style={{ width: percentage + "%" }} />
-                    </div>
+                    {percentage !== null && <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary transition-all" style={{ width: Math.min(100, percentage) + "%" }} />
+                    </div>}
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span>{isMonthly ? `${remaining.toLocaleString("es-CO")} ${meta.unit} para la meta de este mes` : `${remaining.toLocaleString("es-CO")} ${meta.unit} restantes`}</span>
-                      {isMonthly && <span>Acumulado 2026: {annual.toLocaleString("es-CO")} {meta.unit} · {monthCount} {monthCount === 1 ? "mes con datos" : "meses con datos"}</span>}
+                      {hasTarget && (measured >= Number(meta.target)
+                        ? <span className="font-medium text-primary">Meta alcanzada</span>
+                        : <span>{isMonthly ? `${remaining!.toLocaleString("es-CO")} ${meta.unit} para la meta de este mes` : `${remaining!.toLocaleString("es-CO")} ${meta.unit} restantes`}</span>)}
+                      {(isMonthly || !hasTarget) && <span>{isMonthly ? `Acumulado ${year}: ${annual.toLocaleString("es-CO")} ${meta.unit}` : `${monthCount} ${monthCount === 1 ? "mes con actividad" : "meses con actividad"}`}</span>}
                     </div>
-                    {isUnverifiedWalk && <p className="mt-2 text-[11px] text-muted-foreground">Sin avance verificable importado.</p>}
-                    {goal.title === "Cita / Tiempo de Calidad con Angie" && history.length === 0 && <p className="mt-2 text-[11px] text-muted-foreground">Aún no hay citas realizadas registradas.</p>}
+                    {view?.source && <p className="mt-2 text-[11px] text-muted-foreground">Fuente: {view.source}. {view.note}</p>}
                   </div>
 
                   {readingPlan.length > 0 && (
@@ -624,7 +810,7 @@ export function GoalsPage() {
 
                   {hasGoalNotes && <SafeRichText html={goal.notes} className="prose prose-sm max-w-none dark:prose-invert" />}
 
-                  {contributionFor === goal.id ? (
+                  {!sourceManaged && contributionFor === goal.id ? (
                     <div className="space-y-2 rounded-xl border p-3">
                       <div className="grid gap-2 sm:grid-cols-[140px_1fr]">
                         <label className="space-y-1 text-xs text-muted-foreground">Cantidad<Input type="number" min="0.01" step="any" value={contributionAmount} onChange={(event) => setContributionAmount(event.target.value)} /></label>
@@ -632,10 +818,12 @@ export function GoalsPage() {
                       </div>
                       <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setContributionFor(null)}>Cancelar</Button><Button size="sm" onClick={() => void addContribution(goal)}>Guardar avance</Button></div>
                     </div>
-                  ) : (
+                  ) : !sourceManaged ? (
                     <Button size="sm" variant="outline" onClick={() => { setContributionFor(goal.id); setContributionAmount("1"); setContributionNote(""); }}>
                       <Plus className="mr-1 h-3.5 w-3.5" />Registrar avance
                     </Button>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">El avance se verifica automáticamente en su módulo de origen. No tienes que registrarlo aquí.</p>
                   )}
                 </article>
               );
