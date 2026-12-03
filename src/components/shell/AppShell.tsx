@@ -418,7 +418,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   
             </>
           )}
-
+        </nav>
 
         <div className="border-t border-sidebar-border bg-sidebar/35 p-3 backdrop-blur-sm">
           <ProfileBlock collapsed={collapsed} />
