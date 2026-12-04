@@ -415,7 +415,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </div>
                 </section>
               );
-  
+            })}
             </>
           )}
         </nav>
