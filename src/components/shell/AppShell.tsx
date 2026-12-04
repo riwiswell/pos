@@ -415,7 +415,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 disabled={menuSaving}
                 onClick={() => setMenuEditing((value) => !value)}
                 aria-pressed={menuEditing}>
-                <SlidersHorizontal className="mr-1.5 h-4 w-4" />{menuEditing ? "Listo" : "Ordenar"}
+                <SlidersHorizontal className="mr-1.5 h-4 w-4" />{menuEditing ? "Cerrar" : "Ver ocultos"}
               </Button>
             </div>
           </SheetHeader>
