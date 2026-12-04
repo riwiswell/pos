@@ -310,18 +310,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           <item.icon className="h-[18px] w-[18px] shrink-0" />
           {expanded && <span className="truncate">{item.label}</span>}
         </Link>
-        {menuEditing && expanded && canReorder && <div className="flex shrink-0 flex-col">
-          <Button type="button" size="icon" variant="ghost" className="h-5 w-6" aria-label={"Subir " + item.label}
-            title="Subir módulo" disabled={menuSaving || menuIndex <= 0}
-            onClick={() => moveMenuItem(item.key, -1)}>
-            <ChevronUp className="h-3.5 w-3.5" />
-          </Button>
-          <Button type="button" size="icon" variant="ghost" className="h-5 w-6" aria-label={"Bajar " + item.label}
-            title="Bajar módulo" disabled={menuSaving || menuIndex < 0 || menuIndex >= orderedItems.length - 1}
-            onClick={() => moveMenuItem(item.key, 1)}>
-            <ChevronDown className="h-3.5 w-3.5" />
-          </Button>
-        </div>}
         {menuEditing ? <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" disabled={menuSaving}
           title={(visible ? "Ocultar " : "Mostrar ") + item.label} aria-label={(visible ? "Ocultar " : "Mostrar ") + item.label}
           onClick={() => toggleMenuItem(item.key, !visible)}>
