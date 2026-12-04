@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Download, Eye, EyeOff, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
+import { Download, Eye, EyeOff, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -225,15 +225,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     void persistMenu(allItems.map((item) => item.key), hidden);
   };
 
-  const moveMenuItem = (key: string, direction: -1 | 1) => {
-    const currentIndex = orderedItems.findIndex((item) => item.key === key);
-    const targetIndex = currentIndex + direction;
-    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= orderedItems.length) return;
-    const nextOrder = orderedItems.map((item) => item.key);
-    [nextOrder[currentIndex], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[currentIndex]];
-    void persistMenu(nextOrder, hiddenModules);
-  };
-
   const currentNavItem = items.find((item) => pathname.startsWith(item.to));
   const currentHelpKey = currentNavItem?.helpKey ?? "dashboard";
 
@@ -373,51 +364,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="mb-1 flex items-center justify-between">
             {!collapsed && <span className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/55">Espacios</span>}
             <Button type="button" size="icon" variant={menuEditing ? "secondary" : "ghost"} className="h-8 w-8"
-              onClick={() => setMenuEditing((current) => !current)} aria-label="Opciones del menú" title="Opciones del menú" aria-pressed={menuEditing}>
+              onClick={() => setMenuEditing((current) => !current)} aria-label="Mostrar módulos ocultos" title="Mostrar módulos ocultos" aria-pressed={menuEditing}>
               <SlidersHorizontal className="h-4 w-4" />
             </Button>
           </div>
-          {menuEditing ? (
-            <div className="flex min-h-0 flex-col gap-1 overflow-y-auto pr-1">
-              {orderedItems.map((item) => renderMenuItem(item, { hideHelp: true, compact: true }))}
-            </div>
-          ) : (
-            <>
-            {renderMenuItem(NAV_ITEMS.find((item) => item.key === "inicio")!, { reorderable: false, compact: true })}
-            {DESKTOP_NAV_GROUPS.map((group) => {
-              const groupItems = group.items.filter((item) => menuEditing || !isMenuModuleHidden(item.key, hiddenModules));
-              if (groupItems.length === 0) return null;
-  
-              // A one-item area (Finanzas) is itself the direct destination:
-              // avoid showing a redundant "Finanzas → Finanzas" two-step menu.
-              if (groupItems.length === 1) {
-                return (
-                  <div key={group.key}>
-                    {renderMenuItem(groupItems[0], { reorderable: false, hideHelp: true, compact: true })}
-                  </div>
-                );
-              }
-  
-              return (
-                <section key={group.key} className="sidebar-nav-group min-w-0">
-                  <div
-                    aria-label={group.label}
-                    className={cn(
-                      "sidebar-area-label flex h-5 w-full items-center gap-2 rounded-lg px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/65",
-                      collapsed && "justify-center px-0",
-                    )}
-                  >
-                    <group.icon className="h-3.5 w-3.5 shrink-0" />
-                    {!collapsed && <span className="min-w-0 truncate">{group.label}</span>}
-                  </div>
-                  <div className="ml-2 flex min-w-0 flex-col gap-0.5 border-l border-sidebar-border pl-1">
-                    {groupItems.map((item) => renderMenuItem(item, { reorderable: false, hideHelp: true, compact: true }))}
-                  </div>
-                </section>
-              );
-            })}
-            </>
-          )}
+          <div className="flex min-h-0 flex-col gap-1 overflow-y-auto pr-1">
+            {(menuEditing ? orderedItems : items).map((item) => renderMenuItem(item, { hideHelp: true, compact: true }))}
+          </div>
         </nav>
 
         <div className="border-t border-sidebar-border bg-sidebar/35 p-3 backdrop-blur-sm">
