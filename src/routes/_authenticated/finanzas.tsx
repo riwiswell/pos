@@ -277,6 +277,7 @@ function FinancePage() {
   const [selectedIncomeCategory, setSelectedIncomeCategory] = useState<string | null>(null);
   const [historySearch, setHistorySearch] = useState("");
   const [historyAccountId, setHistoryAccountId] = useState("all");
+  const [historyType, setHistoryType] = useState<"all" | "income" | "expense">("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<FinanceTransaction | null>(null);
   const [deleting, setDeleting] = useState<FinanceTransaction | null>(null);
@@ -357,6 +358,7 @@ function FinancePage() {
         tx.account_id === historyAccountId ||
         (tx.type === "transfer" && tx.transfer_account_id === historyAccountId);
       if (!matchesAccount) return false;
+      if (historyType !== "all" && tx.type !== historyType) return false;
       if (!needle) return true;
 
       const categoryName = tx.category_id
@@ -372,7 +374,7 @@ function FinancePage() {
         .toLocaleLowerCase();
       return haystack.includes(needle);
     });
-  }, [list, historySearch, historyAccountId, categoryMeta]);
+  }, [list, historySearch, historyAccountId, historyType, categoryMeta]);
 
   const tithe =
     settings.data && titheHistory.data
@@ -502,14 +504,18 @@ function FinancePage() {
             </section>
 
             <div className="grid h-full min-h-[6.55rem] grid-rows-2 gap-1.5">
-              <div className="glass flex min-h-0 flex-col justify-center rounded-2xl p-2.5">
-                <p className="text-[0.68rem] uppercase tracking-wider text-muted-foreground">Ingresos</p>
-                <p className="mt-0 text-base font-semibold tabular-nums text-success">{money(income)}</p>
-              </div>
-              <div className="glass flex min-h-0 flex-col justify-center rounded-2xl p-2.5">
-                <p className="text-[0.68rem] uppercase tracking-wider text-muted-foreground">Gastos</p>
-                <p className="mt-0 text-base font-semibold tabular-nums text-destructive">{money(expenses)}</p>
-              </div>
+              <button type="button" onClick={() => { setHistoryType("income"); setHistoryAccountId("all"); setHistorySearch(""); setTab("historial"); }}
+                className="glass flex min-h-0 flex-col justify-center rounded-2xl p-2.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={`Ver todos los ingresos: ${money(income)}`}>
+                <span className="text-[0.68rem] uppercase tracking-wider text-muted-foreground">Ingresos · Ver movimientos</span>
+                <span className="mt-0 text-base font-semibold tabular-nums text-success">{money(income)}</span>
+              </button>
+              <button type="button" onClick={() => { setHistoryType("expense"); setHistoryAccountId("all"); setHistorySearch(""); setTab("historial"); }}
+                className="glass flex min-h-0 flex-col justify-center rounded-2xl p-2.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={`Ver todos los gastos: ${money(expenses)}`}>
+                <span className="text-[0.68rem] uppercase tracking-wider text-muted-foreground">Gastos · Ver movimientos</span>
+                <span className="mt-0 text-base font-semibold tabular-nums text-destructive">{money(expenses)}</span>
+              </button>
             </div>
           </div>
 
@@ -517,23 +523,25 @@ function FinancePage() {
             {accountList.map((account) => {
               const Icon = getIcon(account.icon);
               return (
-                <button
-                  key={account.id}
-                  type="button"
-                  onClick={() => setAccountDialog({ open: true, account })}
-                  className="glass flex min-w-[9rem] shrink-0 items-center gap-2 rounded-2xl px-3 py-2 text-left"
-                >
-                  <span
-                    className="flex h-8 w-8 items-center justify-center rounded-full"
-                    style={{ backgroundColor: `${account.color}22` }}
-                  >
-                    <Icon className="h-4 w-4" style={{ color: account.color }} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs text-muted-foreground">{account.name}</span>
-                    <span className="block text-sm font-semibold tabular-nums">{money(balanceOf(account, balances))}</span>
-                  </span>
-                </button>
+                <div key={account.id} className="glass flex min-w-[9rem] shrink-0 items-center gap-1 rounded-2xl px-2 py-2">
+                  <button type="button"
+                    onClick={() => { setHistoryAccountId(account.id); setHistoryType("all"); setHistorySearch(""); setTab("historial"); }}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={`Ver movimientos de ${account.name}`}>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${account.color}22` }}>
+                      <Icon className="h-4 w-4" style={{ color: account.color }} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs text-muted-foreground">{account.name}</span>
+                      <span className="block text-sm font-semibold tabular-nums">{money(balanceOf(account, balances))}</span>
+                      <span className="block text-[10px] text-muted-foreground">Ver movimientos</span>
+                    </span>
+                  </button>
+                  <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Editar cuenta ${account.name}`}
+                    onClick={() => setAccountDialog({ open: true, account })}>
+                    <Settings2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               );
             })}
             <Button
@@ -671,10 +679,23 @@ function FinancePage() {
                 <HelpTip helpKey="finance.history" text="Aquí sí puedes ver todo junto, ordenado cronológicamente, sin mezclarlo con el resumen." />
               </h2>
               <p className="text-base text-muted-foreground">
-                Busca por nota, categoría o etiquetas dentro del período seleccionado.
+                Explora todos los movimientos por fecha, cuenta y tipo. Busca por nota, categoría o etiquetas dentro del período seleccionado.
               </p>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+              {([
+                ["all", "Todos"],
+                ["income", "Ingresos"],
+                ["expense", "Gastos"],
+              ] as const).map(([value, label]) => (
+                <button key={value} type="button" onClick={() => setHistoryType(value)}
+                  className={cn("rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                    historyType === value ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-accent")}>
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
