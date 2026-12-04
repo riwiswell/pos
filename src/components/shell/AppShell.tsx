@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, EyeOff, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Eye, EyeOff, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -225,6 +225,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     void persistMenu(allItems.map((item) => item.key), hidden);
   };
 
+  const moveMenuItem = (key: string, direction: -1 | 1) => {
+    const currentIndex = orderedItems.findIndex((item) => item.key === key);
+    const targetIndex = currentIndex + direction;
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= orderedItems.length) return;
+    const nextOrder = orderedItems.map((item) => item.key);
+    [nextOrder[currentIndex], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[currentIndex]];
+    void persistMenu(nextOrder, hiddenModules);
+  };
+
   const currentNavItem = items.find((item) => pathname.startsWith(item.to));
   const currentHelpKey = currentNavItem?.helpKey ?? "dashboard";
 
@@ -261,6 +270,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     const visible = !isMenuModuleHidden(item.key, hiddenModules);
     const expanded = options.forceExpanded ?? !collapsed;
     const canReorder = options.reorderable !== false && orderedItems.some((entry) => entry.key === item.key);
+    const menuIndex = orderedItems.findIndex((entry) => entry.key === item.key);
     const isActive = pathname.startsWith(item.to) &&
       (!item.search || (routeSearch.tab ?? "habitos") === item.search.tab);
     return (
@@ -310,6 +320,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           <item.icon className="h-[18px] w-[18px] shrink-0" />
           {expanded && <span className="truncate">{item.label}</span>}
         </Link>
+        {menuEditing && expanded && canReorder && <div className="flex shrink-0 flex-col">
+          <Button type="button" size="icon" variant="ghost" className="h-5 w-6" aria-label={"Subir " + item.label}
+            title="Subir módulo" disabled={menuSaving || menuIndex <= 0}
+            onClick={() => moveMenuItem(item.key, -1)}>
+            <ChevronUp className="h-3.5 w-3.5" />
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="h-5 w-6" aria-label={"Bajar " + item.label}
+            title="Bajar módulo" disabled={menuSaving || menuIndex < 0 || menuIndex >= orderedItems.length - 1}
+            onClick={() => moveMenuItem(item.key, 1)}>
+            <ChevronDown className="h-3.5 w-3.5" />
+          </Button>
+        </div>}
         {menuEditing ? <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" disabled={menuSaving}
           title={(visible ? "Ocultar " : "Mostrar ") + item.label} aria-label={(visible ? "Ocultar " : "Mostrar ") + item.label}
           onClick={() => toggleMenuItem(item.key, !visible)}>
@@ -355,39 +377,47 @@ export function AppShell({ children }: { children: ReactNode }) {
               <SlidersHorizontal className="h-4 w-4" />
             </Button>
           </div>
-          {renderMenuItem(NAV_ITEMS.find((item) => item.key === "inicio")!, { reorderable: false, compact: true })}
-          {DESKTOP_NAV_GROUPS.map((group) => {
-            const groupItems = group.items.filter((item) => menuEditing || !isMenuModuleHidden(item.key, hiddenModules));
-            if (groupItems.length === 0) return null;
-
-            // A one-item area (Finanzas) is itself the direct destination:
-            // avoid showing a redundant "Finanzas → Finanzas" two-step menu.
-            if (groupItems.length === 1) {
+          {menuEditing ? (
+            <div className="flex min-h-0 flex-col gap-1 overflow-y-auto pr-1">
+              {orderedItems.map((item) => renderMenuItem(item, { hideHelp: true, compact: true }))}
+            </div>
+          ) : (
+            <>
+            {renderMenuItem(NAV_ITEMS.find((item) => item.key === "inicio")!, { reorderable: false, compact: true })}
+            {DESKTOP_NAV_GROUPS.map((group) => {
+              const groupItems = group.items.filter((item) => menuEditing || !isMenuModuleHidden(item.key, hiddenModules));
+              if (groupItems.length === 0) return null;
+  
+              // A one-item area (Finanzas) is itself the direct destination:
+              // avoid showing a redundant "Finanzas → Finanzas" two-step menu.
+              if (groupItems.length === 1) {
+                return (
+                  <div key={group.key}>
+                    {renderMenuItem(groupItems[0], { reorderable: false, hideHelp: true, compact: true })}
+                  </div>
+                );
+              }
+  
               return (
-                <div key={group.key}>
-                  {renderMenuItem(groupItems[0], { reorderable: false, hideHelp: true, compact: true })}
-                </div>
+                <section key={group.key} className="sidebar-nav-group min-w-0">
+                  <div
+                    aria-label={group.label}
+                    className={cn(
+                      "sidebar-area-label flex h-5 w-full items-center gap-2 rounded-lg px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/65",
+                      collapsed && "justify-center px-0",
+                    )}
+                  >
+                    <group.icon className="h-3.5 w-3.5 shrink-0" />
+                    {!collapsed && <span className="min-w-0 truncate">{group.label}</span>}
+                  </div>
+                  <div className="ml-2 flex min-w-0 flex-col gap-0.5 border-l border-sidebar-border pl-1">
+                    {groupItems.map((item) => renderMenuItem(item, { reorderable: false, hideHelp: true, compact: true }))}
+                  </div>
+                </section>
               );
-            }
-
-            return (
-              <section key={group.key} className="sidebar-nav-group min-w-0">
-                <div
-                  aria-label={group.label}
-                  className={cn(
-                    "sidebar-area-label flex h-5 w-full items-center gap-2 rounded-lg px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/65",
-                    collapsed && "justify-center px-0",
-                  )}
-                >
-                  <group.icon className="h-3.5 w-3.5 shrink-0" />
-                  {!collapsed && <span className="min-w-0 truncate">{group.label}</span>}
-                </div>
-                <div className="ml-2 flex min-w-0 flex-col gap-0.5 border-l border-sidebar-border pl-1">
-                  {groupItems.map((item) => renderMenuItem(item, { reorderable: false, hideHelp: true, compact: true }))}
-                </div>
-              </section>
-            );
-          })}
+            })}
+            </>
+          )}
         </nav>
 
         <div className="border-t border-sidebar-border bg-sidebar/35 p-3 backdrop-blur-sm">
