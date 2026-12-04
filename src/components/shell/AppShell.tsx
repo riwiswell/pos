@@ -8,7 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/common/HelpTip";
 import { PersonalAssistant } from "@/components/assistant/PersonalAssistant";
-import { DESKTOP_NAV_GROUPS, NAV_ITEMS, type NavItem } from "@/components/shell/nav-items";
+import { NAV_ITEMS, type NavItem } from "@/components/shell/nav-items";
 import { useAuth } from "@/hooks/use-auth";
 import { profileKeys, useProfile, useProfileMediaUrl } from "@/hooks/use-profile";
 import { profileService } from "@/services/profile.service";
@@ -261,7 +261,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     const visible = !isMenuModuleHidden(item.key, hiddenModules);
     const expanded = options.forceExpanded ?? !collapsed;
     const canReorder = options.reorderable !== false && orderedItems.some((entry) => entry.key === item.key);
-    const menuIndex = orderedItems.findIndex((entry) => entry.key === item.key);
     const isActive = pathname.startsWith(item.to) &&
       (!item.search || (routeSearch.tab ?? "habitos") === item.search.tab);
     return (
