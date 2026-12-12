@@ -14,6 +14,7 @@ import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { privateMediaService } from "@/services/private-media.service";
 import { todayISO } from "@/lib/date";
 import { useHabits, useLogsRange } from "@/hooks/use-habits";
+import { usePersonalList } from "@/hooks/use-personal-domains";
 
 const GOAL_META_PREFIX = "pos-goal:v1:";
 type GoalHistory = { period: string; amount: number; note?: string; source?: string };
@@ -244,6 +245,7 @@ export function GoalsPage() {
   const relationshipsQuery = useLGList("relationships");
   const relationshipInteractionsQuery = useLGList("relationship_interactions", "interaction_on");
   const privateGoalHistoryQuery = useLGList("life_goal_private_history_days", "occurred_on");
+  const physicalActivitiesQuery = usePersonalList<any>("physical_activities", "occurred_on");
   const habitsQuery = useHabits(true);
   const { date } = useGlobalDate();
   const year = date.slice(0, 4);
@@ -455,6 +457,7 @@ export function GoalsPage() {
     const relationships = relationshipsQuery.data ?? [];
     const interactions = relationshipInteractionsQuery.data ?? [];
     const privateGoalHistory = privateGoalHistoryQuery.data ?? [];
+    const physicalActivities = (physicalActivitiesQuery.data ?? []).filter((item: any) => String(item.occurred_on || "").startsWith(year) && String(item.occurred_on || "") <= date);
     const habits = habitsQuery.data ?? [];
     const habitLogs = habitLogsQuery.data ?? [];
     const periods = monthsThrough(year, monthKey);
@@ -590,16 +593,29 @@ export function GoalsPage() {
       }
       if (key === "caminar 250 minutos" || key === "recorrer 1 500 km en bicicleta") {
         const isBike = key.startsWith("recorrer");
+        const activityType = isBike ? "cycling" : "walking";
+        const counts = new Map<string, number>();
+        for (const activity of physicalActivities) {
+          if (activity.activity_type !== activityType) continue;
+          const amount = isBike ? Number(activity.distance_km || 0) : Number(activity.duration_minutes || 0);
+          if (!Number.isFinite(amount) || amount <= 0) continue;
+          const period = String(activity.occurred_on).slice(0, 7);
+          counts.set(period, (counts.get(period) ?? 0) + amount);
+        }
+        const history = makeHistory(counts, "Salud → Actividad física", true);
+        const total = [...counts.values()].reduce((sum, amount) => sum + amount, 0);
         result.set(String(goal.id), {
-          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: [] },
-          source: "Integración Strava · segunda fase",
-          note: "La conexión automática con Strava se incorporará en una segunda fase. Por ahora no se estiman ni se inventan kilómetros o minutos.",
+          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history },
+          source: "Salud → Actividad física",
+          note: total > 0
+            ? "Avance calculado desde " + physicalActivities.filter((item: any) => item.activity_type === activityType).length + " registros de " + (isBike ? "ciclismo" : "caminata") + " del año. Incluye registros manuales y futuras importaciones externas sin duplicarlos."
+            : "Aún no hay registros de " + (isBike ? "ciclismo" : "caminata") + ". Al registrar una actividad en Salud → Actividad física, el avance se actualizará automáticamente.",
         });
         continue;
       }
     }
     return result;
-  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, year, date, monthKey]);
+  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, physicalActivitiesQuery.data, habitsQuery.data, habitLogsQuery.data, year, date, monthKey]);
   const goalMeta = (goal: any) => derivedByGoal.get(String(goal.id))?.meta ?? readGoalMeta(goal);
   const sourceManagedGoal = (goal: any) => {
     const key = normalizeGoalText(goal.title);

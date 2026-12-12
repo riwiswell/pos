@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-type TableName="alarms"|"health_metrics"|"health_bowel_logs"|"journal_entries"|"shopping_items"|"learning_items"|"relationships"|"work_items"|"spiritual_entries"|"ai_insights"|"gamification_profiles"|"shopping_lists";
+type TableName="alarms"|"health_metrics"|"health_bowel_logs"|"journal_entries"|"shopping_items"|"learning_items"|"relationships"|"work_items"|"spiritual_entries"|"ai_insights"|"gamification_profiles"|"shopping_lists"|"physical_activities";
 const db=supabase as any;
 
 type SleepSessionWrite = { id:string; startDate:string; bedtime:string; endDate:string; wakeTime:string; kind:"sleep"|"nap" };
