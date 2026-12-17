@@ -612,10 +612,26 @@ function CurrentGameCard() {
       item.status !== "archived" &&
       Number(item.progress ?? 0) < 100,
   ) as any[];
+  // El día de juego tiene prioridad; si se registran dos sesiones el mismo día,
+  // desempata la hora real de creación de la sesión, no la actualización de la ficha.
+  const gameActivity = new Map<string, { date: string; recordedAt: number }>();
+  for (const entry of sessionQuery.data ?? []) {
+    if (entry.activity_type !== "game" || !entry.learning_item_id) continue;
+    const id = String(entry.learning_item_id);
+    const date = String(entry.session_date ?? "").slice(0, 10);
+    const recordedAt = Date.parse(String(entry.created_at ?? "")) || 0;
+    const previous = gameActivity.get(id);
+    if (!previous || date > previous.date || (date === previous.date && recordedAt > previous.recordedAt)) {
+      gameActivity.set(id, { date, recordedAt });
+    }
+  }
   const game = [...activeGames].sort((a, b) => {
-    const lastActivity = (item: any) => (sessionQuery.data ?? []).filter((entry: any) => entry.learning_item_id === item.id && entry.activity_type === "game").reduce((latest: number, entry: any) => Math.max(latest, Date.parse(entry.session_date ?? entry.created_at ?? "") || 0), 0);
-    const byActivity = lastActivity(b) - lastActivity(a);
-    return byActivity !== 0 ? byActivity : (Date.parse(b.updated_at ?? b.created_at ?? "") || 0) - (Date.parse(a.updated_at ?? a.created_at ?? "") || 0);
+    const aActivity = gameActivity.get(String(a.id)) ?? { date: "", recordedAt: 0 };
+    const bActivity = gameActivity.get(String(b.id)) ?? { date: "", recordedAt: 0 };
+    const byDate = bActivity.date.localeCompare(aActivity.date);
+    if (byDate !== 0) return byDate;
+    const byRecordedAt = bActivity.recordedAt - aActivity.recordedAt;
+    return byRecordedAt !== 0 ? byRecordedAt : (Date.parse(b.updated_at ?? b.created_at ?? "") || 0) - (Date.parse(a.updated_at ?? a.created_at ?? "") || 0);
   })[0];
   const progress = Math.min(100, Math.max(0, Number(game?.progress ?? 0)));
   const progressLabel = progress.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
