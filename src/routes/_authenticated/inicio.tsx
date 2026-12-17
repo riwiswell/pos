@@ -625,7 +625,7 @@ function CurrentGameCard() {
       <div className="relative">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-400/15 text-violet-300"><Gamepad2 className="h-5 w-5" /></span><div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-violet-300">Ocio digital</p><h2 className="text-sm font-semibold text-white">Juego actual</h2></div></div>
-          <Link to="/aprendizaje" search={(prev: Record<string, unknown>) => prev} className="text-[11px] font-medium text-violet-300 hover:underline">Mis juegos <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></Link>
+          <Link to="/videojuegos" search={(prev: Record<string, unknown>) => prev} className="text-[11px] font-medium text-violet-300 hover:underline">Mis juegos <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></Link>
         </div>
         {query.isLoading ? <p className="mt-4 text-xs text-slate-300">Buscando tu juego…</p> : query.isError ? <p className="mt-4 text-xs text-slate-300">No se pudo consultar tu biblioteca de juegos.</p> : game ? (
           <div className="mt-3 flex min-w-0 items-start gap-3">
