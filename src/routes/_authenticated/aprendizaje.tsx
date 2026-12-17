@@ -643,6 +643,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const[readyRemoteGameCoverUrl,setReadyRemoteGameCoverUrl]=useState<string|null>(null);
   const[recording,setRecording]=useState(false);
   const[sessionDurationHours,setSessionDurationHours]=useState("0,5");
+  const[sessionMinutePart,setSessionMinutePart]=useState("30");
   const[sessionDate,setSessionDate]=useState(todayISO());
   const[sessionSource,setSessionSource]=useState("chess.com");
   const[sessionProgress,setSessionProgress]=useState(String(item.progress??0));
