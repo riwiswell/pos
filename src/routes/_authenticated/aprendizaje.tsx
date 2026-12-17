@@ -642,8 +642,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const[findingCover,setFindingCover]=useState(false);
   const[readyRemoteGameCoverUrl,setReadyRemoteGameCoverUrl]=useState<string|null>(null);
   const[recording,setRecording]=useState(false);
-  const[sessionHours,setSessionHours]=useState("0");
-  const[sessionMinutePart,setSessionMinutePart]=useState("30");
+  const[sessionDurationHours,setSessionDurationHours]=useState("0,5");
   const[sessionDate,setSessionDate]=useState(todayISO());
   const[sessionSource,setSessionSource]=useState("chess.com");
   const[sessionProgress,setSessionProgress]=useState(String(item.progress??0));
@@ -651,7 +650,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const[savingGameCompletion,setSavingGameCompletion]=useState(false);
   const[historyOpen,setHistoryOpen]=useState(false);
   const[editingSessionId,setEditingSessionId]=useState<string|null>(null);
-  const[editSessionMinutes,setEditSessionMinutes]=useState("30");
+  const[editSessionHours,setEditSessionHours]=useState("0,5");
   const[editSessionDate,setEditSessionDate]=useState(todayISO());
   const[savingEditId,setSavingEditId]=useState<string|null>(null);
   const[editingLegacyTotal,setEditingLegacyTotal]=useState(false);
@@ -683,8 +682,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     }finally{setSavingLegacyTotal(false);}
   };
   const saveEditedSession=async(entry:any)=>{
-    const value=Number(editSessionMinutes);
-    if(!Number.isInteger(value)||value<1||value>1440){toast.error("La duración debe estar entre 1 y 1440 minutos.");return;}
+    const value=hoursInputToMinutes(editSessionHours);
+    if(value===null||value<1||value>1440){toast.error("La duración debe estar entre 0,02 y 24 horas.");return;}
     if(!editSessionDate||editSessionDate>todayISO()){toast.error("Selecciona una fecha válida que no sea futura.");return;}
     setSavingEditId(entry.id);
     try{
@@ -696,10 +695,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     }finally{setSavingEditId(null);}
   };
   const saveRecordedSession=async()=>{
-    const hours=Number(sessionHours);
-    const minutePart=Number(sessionMinutePart);
-    const value=hours*60+minutePart;
-    if(!Number.isInteger(hours)||!Number.isInteger(minutePart)||hours<0||minutePart<0||minutePart>59||value<1||value>1440){toast.error("La duración debe ser válida (máximo 24 horas).");return;}
+    const value=hoursInputToMinutes(sessionDurationHours);
+    if(value===null||value<1||value>1440){toast.error("La duración debe ser válida (máximo 24 horas).");return;}
     const selectedDate=(isChess||isGame)?sessionDate:todayISO();
     const nextProgress=Number(sessionProgress);
     if((isChess||isGame)&&(!selectedDate||selectedDate>todayISO())){toast.error("Selecciona una fecha válida que no sea futura.");return;}
@@ -709,8 +706,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
       await onRecordSession(value,selectedDate,isChess?sessionSource:undefined,isGame?nextProgress:undefined);
       toast.success(isChess?"Tiempo de ajedrez registrado.":isGame?"Sesión de videojuego registrada y avance actualizado.":"Tiempo jugado guardado.");
       setRecording(false);
-      setSessionHours("0");
-      setSessionMinutePart("30");
+      setSessionDurationHours("0,5");
       setSessionDate(todayISO());
       setSessionSource("chess.com");
       setSessionProgress(String(item.progress??0));
@@ -819,8 +815,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
                         <label className="text-[11px] text-muted-foreground">Fecha
                           <Input className="mt-1 h-9" type="date" max={todayISO()} value={editSessionDate} onChange={event=>setEditSessionDate(event.target.value)}/>
                         </label>
-                        <label className="text-[11px] text-muted-foreground">Duración (min)
-                          <Input className="mt-1 h-9" type="number" min="1" max="1440" step="1" value={editSessionMinutes} onChange={event=>setEditSessionMinutes(event.target.value)}/>
+                        <label className="text-[11px] text-muted-foreground">Duración (horas)
+                          <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 2,3" value={editSessionHours} onChange={event=>setEditSessionHours(event.target.value)}/>
                         </label>
                       </div>
                       <div className="flex justify-end gap-1">
@@ -833,7 +829,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
                         <p className="text-xs font-medium">{entry.session_date}</p>
                         <p className="text-[11px] text-muted-foreground">{Number(entry.minutes)>0?entry.minutes+" min":"Duración sin registrar"}</p>
                       </div>
-                      <Button size="sm" variant="outline" onClick={()=>{setEditingSessionId(entry.id);setEditSessionMinutes(String(entry.minutes||30));setEditSessionDate(String(entry.session_date||todayISO()));}}>
+                      <Button size="sm" variant="outline" onClick={()=>{setEditingSessionId(entry.id);setEditSessionHours(minutesToHoursInput(entry.minutes||30).replace(".",","));setEditSessionDate(String(entry.session_date||todayISO()));}}>
                         <Pencil className="mr-1 h-3 w-3"/>Editar
                       </Button>
                     </div>}
@@ -848,9 +844,9 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           {(isChess||isGame)&&<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Fecha de juego
             <Input className="mt-1 h-9" type="date" max={todayISO()} value={sessionDate} onChange={event=>setSessionDate(event.target.value)}/>
           </label>}
-          {(isChess||isGame)?<div className="min-w-[150px] flex-1 text-[11px] text-muted-foreground">Duración
-            <div className="mt-1 grid grid-cols-2 gap-1"><label>Horas<Input className="h-9" type="number" min="0" max="24" value={sessionHours} onChange={event=>setSessionHours(event.target.value)}/></label><label>Minutos<Input className="h-9" type="number" min="0" max="59" value={sessionMinutePart} onChange={event=>setSessionMinutePart(event.target.value)}/></label></div>
-          </div>:<label className="min-w-[110px] flex-1 text-[11px] text-muted-foreground">Duración
+          {(isChess||isGame)?<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Duración (horas)
+            <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 2,3" value={sessionDurationHours} onChange={event=>setSessionDurationHours(event.target.value)}/>
+          </label>:<label className="min-w-[110px] flex-1 text-[11px] text-muted-foreground">Duración
             <select className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground" value={sessionMinutePart} onChange={event=>setSessionMinutePart(event.target.value)}><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="45">45 minutos</option><option value="60">1 hora</option><option value="90">1 h 30 min</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="240">4 horas</option></select>
           </label>}
           {isGame&&<label className="min-w-[120px] flex-1 text-[11px] text-muted-foreground">Avance actual (%)
