@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -44,6 +45,7 @@ import { addDaysISO, greeting } from "@/lib/date";
 import { normalizeDashboardWidgets, normalizeHomeDashboardLayout } from "@/domain/dashboard";
 import { getLevelProgress } from "@/domain/gamification";
 import { useLGList } from "@/hooks/use-life-graph";
+import { requestSteamApi, type SteamLibraryResponse } from "@/components/learning/SteamLibraryPanel";
 import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { isRemoteLearningCoverPath, lookupLearningCover, resolveLearningCoverUrl } from "@/services/learning-cover.service";
 import { useHydrationEntries, useHydrationMutations } from "@/hooks/use-hydration";
@@ -602,9 +604,21 @@ function CurrentBookCard() {
   );
 }
 
+function normalizeSteamGameTitle(value: unknown) {
+  return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es").replace(/[^a-z0-9]/g, "");
+}
+
 function CurrentGameCard() {
   const query = useLGList("learning_items", "updated_at");
-  const sessionQuery = useLGList("learning_sessions", "session_date");
+  const sessionQuery = useLGList("learning_sessions", "created_at");
+  const { user } = useAuth();
+  const steamLibraryQuery = useQuery({
+    queryKey: ["steam", "library", "home", user?.id],
+    queryFn: () => requestSteamApi<SteamLibraryResponse>("/api/steam/library"),
+    enabled: Boolean(user?.id),
+    staleTime: 120_000,
+    retry: false,
+  });
   const activeGames = (query.data ?? []).filter(
     (item: any) =>
       (item.kind === "game" || item.kind === "video_game") &&
@@ -612,26 +626,30 @@ function CurrentGameCard() {
       item.status !== "archived" &&
       Number(item.progress ?? 0) < 100,
   ) as any[];
-  // El día de juego tiene prioridad; si se registran dos sesiones el mismo día,
-  // desempata la hora real de creación de la sesión, no la actualización de la ficha.
   const gameActivity = new Map<string, { date: string; recordedAt: number }>();
   for (const entry of sessionQuery.data ?? []) {
-    if (entry.activity_type !== "game" || !entry.learning_item_id) continue;
+    if (!["game", "game_steam"].includes(String(entry.activity_type)) || !entry.learning_item_id) continue;
     const id = String(entry.learning_item_id);
     const date = String(entry.session_date ?? "").slice(0, 10);
     const recordedAt = Date.parse(String(entry.created_at ?? "")) || 0;
     const previous = gameActivity.get(id);
-    if (!previous || date > previous.date || (date === previous.date && recordedAt > previous.recordedAt)) {
+    if (!previous || recordedAt > previous.recordedAt || (recordedAt === previous.recordedAt && date > previous.date)) {
       gameActivity.set(id, { date, recordedAt });
     }
   }
+  const steamByTitle = new Map((steamLibraryQuery.data?.games ?? []).map(entry => [normalizeSteamGameTitle(entry.name), entry]));
+  const lastPlayedAt = (item: any) => {
+    const activity = gameActivity.get(String(item.id)) ?? { date: "", recordedAt: 0 };
+    const steamGame = steamByTitle.get(normalizeSteamGameTitle(item.title));
+    const steamLastPlayed = Math.max(0, Number(steamGame?.rtime_last_played) || 0) * 1000;
+    return steamLastPlayed || activity.recordedAt || (Date.parse(String(item.updated_at ?? item.created_at ?? "")) || 0);
+  };
   const game = [...activeGames].sort((a, b) => {
+    const byLastPlayed = lastPlayedAt(b) - lastPlayedAt(a);
+    if (byLastPlayed !== 0) return byLastPlayed;
     const aActivity = gameActivity.get(String(a.id)) ?? { date: "", recordedAt: 0 };
     const bActivity = gameActivity.get(String(b.id)) ?? { date: "", recordedAt: 0 };
-    const byDate = bActivity.date.localeCompare(aActivity.date);
-    if (byDate !== 0) return byDate;
-    const byRecordedAt = bActivity.recordedAt - aActivity.recordedAt;
-    return byRecordedAt !== 0 ? byRecordedAt : (Date.parse(b.updated_at ?? b.created_at ?? "") || 0) - (Date.parse(a.updated_at ?? a.created_at ?? "") || 0);
+    return bActivity.date.localeCompare(aActivity.date) || String(b.title ?? "").localeCompare(String(a.title ?? ""), "es");
   })[0];
   const progress = Math.min(100, Math.max(0, Number(game?.progress ?? 0)));
   const progressLabel = progress.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -650,7 +668,7 @@ function CurrentGameCard() {
               <p className="line-clamp-3 text-base font-semibold text-white">{game.title}</p>
               {(game.platform || game.genre) && <p className="mt-1 text-[11px] text-violet-200">{[game.platform, game.genre].filter(Boolean).join(" · ")}</p>}
               {(game.goal_description || game.goal_date || game.notes) && <p className="mt-1 line-clamp-2 text-xs text-slate-300">{game.goal_description || game.notes}{game.goal_date ? " · Meta: " + game.goal_date : ""}</p>}
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progressLabel}% registrado</span></div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progress > 0 ? progressLabel + "% de historia" : "Avance sin registrar"}</span></div>
               <Progress value={progress} className="mt-2 h-2 bg-white/10" />
             </div>
           </div>

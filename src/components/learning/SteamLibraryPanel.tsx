@@ -33,6 +33,7 @@ export type SteamAchievementsResponse = {
   supported: boolean;
   message?: string;
   unlocked?: number;
+  locked?: number;
   total?: number;
   achievements?: SteamAchievement[];
 };

@@ -741,20 +741,23 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
   if(!playerStats?.success||!Array.isArray(playerStats.achievements)){
    return unsupported("Este juego no publica logros consultables para este perfil.");
   }
-  const schemaByName=new Map(schemaAchievements.map((item:any)=>[String(item.name),item]));
-  const achievements=playerStats.achievements.map((item:any)=>{
-   const definition:any=schemaByName.get(String(item.apiname))||{};
-   const achieved=Number(item.achieved)===1||item.achieved===true;
+  const playerByName=new Map(playerStats.achievements.map((item:any)=>[String(item.apiname),item]));
+  // The public game schema provides all entries; missing player entries remain locked.
+  const achievements=schemaAchievements.map((definition:any)=>{
+   const apiname=String(definition.name||"");
+   const playerEntry:any=playerByName.get(apiname)||{};
+   const achieved=Number(playerEntry.achieved)===1||playerEntry.achieved===true;
    return {
-    apiname:String(item.apiname||""),name:String(definition.displayName||item.name||item.apiname||"Logro"),
+    apiname,name:String(definition.displayName||playerEntry.name||apiname||"Logro"),
     description:typeof definition.description==="string"?definition.description:"",
-    achieved,unlocktime:Math.max(0,Number(item.unlocktime)||0),
+    achieved,unlocktime:Math.max(0,Number(playerEntry.unlocktime)||0),
     icon:typeof (achieved?definition.icon:definition.icongray)==="string"?(achieved?definition.icon:definition.icongray):""
    };
   });
   const unlocked=achievements.filter((item:any)=>item.achieved).length;
+  const locked=Math.max(0,schemaAchievements.length-unlocked);
   achievements.sort((a:any,b:any)=>Number(b.achieved)-Number(a.achieved)||b.unlocktime-a.unlocktime||a.name.localeCompare(b.name));
-  return json({supported:true,unlocked,total:schemaAchievements.length,achievements:achievements.slice(0,100)});
+  return json({supported:true,unlocked,locked,total:schemaAchievements.length,achievements});
  }catch(error){
   console.error("[steam] achievements request failed",appid,error instanceof Error?error.message:"unknown error");
   return json({error:"No fue posible consultar los logros de este juego en este momento."},502);
