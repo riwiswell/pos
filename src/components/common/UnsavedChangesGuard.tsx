@@ -175,8 +175,10 @@ export function UnsavedChangesGuard() {
       // Radix checkboxes and switches update their aria-checked state after click.
       const toggle = target.closest("[role='checkbox'], [role='switch'], [role='radio']");
       if (toggle instanceof HTMLElement) {
+        const scope = formScope(toggle);
+        if (!scope) return;
         if (!dirtyControls.current.has(toggle)) {
-          dirtyControls.current.set(toggle, { baseline: controlValue(toggle), scope: formScope(toggle), changedByUser: false });
+          dirtyControls.current.set(toggle, { baseline: controlValue(toggle), scope, changedByUser: false });
         }
         window.setTimeout(() => {
           const entry = dirtyControls.current.get(toggle);
@@ -211,7 +213,9 @@ export function UnsavedChangesGuard() {
 
     const onSubmit = (event: Event) => {
       const target = event.target;
-      if (target instanceof Element) watchSave(formScope(target));
+      if (!(target instanceof Element)) return;
+      const scope = formScope(target);
+      if (scope) watchSave(scope);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
