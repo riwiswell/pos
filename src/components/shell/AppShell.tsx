@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, EyeOff, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
+import { Download, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -28,16 +28,6 @@ type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void>; userChoic
 const STORAGE_KEY = "personal-os:sidebar-collapsed";
 const LEGACY_ORGANIZATION_KEYS = ["habitos", "planeador", "trabajo"];
 const LEGACY_DEFAULT_MODULE_ORDER = ["inicio","habitos","planeador","salud","finanzas","diario","alarmas","vida","aprendizaje","ocio","relaciones","trabajo","espiritualidad","ia","gamificacion","perfil"];
-function isMenuModuleHidden(key: string, hidden: string[]) {
-  if (key === "organizacion") {
-    return hidden.includes("organizacion") || LEGACY_ORGANIZATION_KEYS.every((legacyKey) => hidden.includes(legacyKey));
-  }
-  if (LEGACY_ORGANIZATION_KEYS.includes(key)) {
-    return hidden.includes("organizacion") || hidden.includes(key) || LEGACY_ORGANIZATION_KEYS.every((legacyKey) => hidden.includes(legacyKey));
-  }
-  return hidden.includes(key);
-}
-
 function useCollapsed() {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -131,8 +121,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { collapsed, toggle } = useCollapsed();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [menuEditing, setMenuEditing] = useState(false);
-  const [menuSaving, setMenuSaving] = useState(false);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<string | null>(null);
   const dragState = useRef<{ key: string; pointerId: number; startY: number; active: boolean; targetKey: string | null; order: string[] } | null>(null);
@@ -174,11 +162,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const allItems = useMemo(() => orderedAllItems(profile?.module_order), [profile?.module_order]);
   const orderedItems = allItems;
-  const hiddenModules = profile?.hidden_modules ?? [];
-  const items = useMemo(() => orderedItems.filter((item) => !isMenuModuleHidden(item.key, hiddenModules)), [orderedItems, profile?.hidden_modules]);
-  const menuItems = menuEditing ? orderedItems : items;
+  // All modules remain available in the personal sidebar; ordering is the menu customization.
+  const items = orderedItems;
 
-  const persistMenu = (order: string[], hidden: string[]) => {
+  const persistMenu = (order: string[]) => {
     if (!user?.id) return;
     const sequence = ++menuSaveSequence.current;
     const key = profileKeys.profile(user.id);
@@ -186,37 +173,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
     // Reflect the new order immediately; persist menu changes in sequence.
     queryClient.setQueryData(key, (current: any) =>
-      current ? { ...current, module_order: order, hidden_modules: hidden } : current,
+      current ? { ...current, module_order: order } : current,
     );
-    setMenuSaving(true);
 
     const save = async () => {
       try {
-        const saved = await profileService.upsert(user.id, { module_order: order, hidden_modules: hidden });
+        const saved = await profileService.upsert(user.id, { module_order: order });
         if (sequence === menuSaveSequence.current) queryClient.setQueryData(key, saved);
       } catch (error) {
         if (sequence === menuSaveSequence.current) {
           if (previous !== undefined) queryClient.setQueryData(key, previous);
-          toast.error(error instanceof Error ? "No se pudo guardar el menú: " + error.message : "No se pudo guardar el menú.");
+          toast.error(error instanceof Error ? "No se pudo guardar el orden del menú: " + error.message : "No se pudo guardar el orden del menú.");
         }
       } finally {
-        if (sequence === menuSaveSequence.current) setMenuSaving(false);
       }
     };
 
     const next = menuSaveQueue.current.catch(() => undefined).then(save);
     menuSaveQueue.current = next;
-  };
-
-  const toggleMenuItem = (key: string, visible: boolean) => {
-    const hidden = key === "organizacion"
-      ? visible
-        ? hiddenModules.filter((item) => item !== "organizacion" && !LEGACY_ORGANIZATION_KEYS.includes(item))
-        : Array.from(new Set([...hiddenModules, "organizacion"]))
-      : visible
-        ? hiddenModules.filter((item) => item !== key && !(LEGACY_ORGANIZATION_KEYS.includes(key) && item === "organizacion"))
-        : Array.from(new Set([...hiddenModules.filter((item) => item !== "organizacion"), key]));
-    void persistMenu(allItems.map((item) => item.key), hidden);
   };
 
   const currentNavItem = items.find((item) => pathname.startsWith(item.to));
@@ -296,7 +270,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           if (from < 0 || to < 0 || from === to) return;
           nextOrder.splice(from, 1);
           nextOrder.splice(to, 0, current.key);
-          void persistMenu(nextOrder, hiddenModules);
+          void persistMenu(nextOrder);
         }}
         onPointerCancel={(event: PointerEvent<HTMLDivElement>) => {
           const current = dragState.current;
@@ -321,11 +295,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <item.icon className="h-[18px] w-[18px] shrink-0" />
           {expanded && <span className="truncate">{item.label}</span>}
         </Link>
-        {menuEditing ? <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" disabled={menuSaving}
-          title={(visible ? "Ocultar " : "Mostrar ") + item.label} aria-label={(visible ? "Ocultar " : "Mostrar ") + item.label}
-          onClick={() => toggleMenuItem(item.key, !visible)}>
-          {visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-        </Button> : (expanded && !options.hideHelp && <HelpTip helpKey={item.helpKey} />)}
+        {expanded && !options.hideHelp && <HelpTip helpKey={item.helpKey} />}
       </div>
     );
   };
@@ -359,15 +329,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav aria-label="Navegación de escritorio" className="sidebar-nav sidebar-nav--direct flex min-h-0 flex-1 flex-col gap-1 overflow-hidden bg-sidebar px-2 py-3">
-          <div className="mb-1 flex items-center justify-between">
-            {!collapsed && <span className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/55">Espacios</span>}
-            <Button type="button" size="icon" variant={menuEditing ? "secondary" : "ghost"} className="h-8 w-8"
-              onClick={() => setMenuEditing((current) => !current)} aria-label="Mostrar módulos ocultos" title="Mostrar módulos ocultos" aria-pressed={menuEditing}>
-              <SlidersHorizontal className="h-4 w-4" />
-            </Button>
-          </div>
+          {!collapsed && <div className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/55">Espacios</div>}
           <div className="flex min-h-0 flex-col gap-1 overflow-y-auto pr-1">
-            {(menuEditing ? orderedItems : items).map((item) => renderMenuItem(item, { hideHelp: true, compact: true }))}
+            {orderedItems.map((item) => renderMenuItem(item, { hideHelp: true, compact: true }))}
           </div>
         </nav>
 
@@ -417,21 +381,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" className="h-[100dvh] w-[min(88vw,360px)] overflow-y-auto px-4 pb-6 pt-[calc(env(safe-area-inset-top)+1rem)]">
           <SheetHeader className="mb-4 pr-8 text-left">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <SheetTitle>Personal OS</SheetTitle>
-                <SheetDescription>Todos tus espacios, en un solo menú.</SheetDescription>
-              </div>
-              <Button type="button" size="sm" variant={menuEditing ? "secondary" : "outline"} className="shrink-0"
-                disabled={menuSaving}
-                onClick={() => setMenuEditing((value) => !value)}
-                aria-pressed={menuEditing}>
-                <SlidersHorizontal className="mr-1.5 h-4 w-4" />{menuEditing ? "Cerrar" : "Ver ocultos"}
-              </Button>
+            <div className="min-w-0">
+              <SheetTitle>Personal OS</SheetTitle>
+              <SheetDescription>Arrastra los módulos para ordenarlos.</SheetDescription>
             </div>
           </SheetHeader>
           <nav aria-label="Módulos de Personal OS" className="space-y-1.5">
-            {menuItems.map((item) => renderMenuItem(item, {
+            {orderedItems.map((item) => renderMenuItem(item, {
               forceExpanded: true,
               hideHelp: true,
               onNavigate: () => setMobileMenuOpen(false),
