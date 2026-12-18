@@ -68,12 +68,12 @@ async function stableSteamRowId(seed:string):Promise<string>{
 function steamSnapshotNote(appid:number,minutes:number,capturedAt=Date.now(),steamid?:string){return steamid?"steam-playtime:v3:"+steamid+":"+appid+":"+minutes+":"+capturedAt:"steam-playtime:v2:"+appid+":"+minutes+":"+capturedAt;}
 function parseSteamSnapshotNote(value:unknown):{appid:number;minutes:number;capturedAt:number;steamid?:string}|null{
   const note=String(value??"");
-  const secondary=note.match(/^steam-playtime:v3:(\\d+):(\\d+):(\\d+):(\\d+)$/);
+  const secondary=note.match(/^steam-playtime:v3:(\d+):(\d+):(\d+):(\d+)$/);
   if(secondary){
     const steamid=secondary[1],appid=Number(secondary[2]),minutes=Number(secondary[3]),capturedAt=Number(secondary[4]);
-    return /^\\d{17}$/.test(steamid)&&Number.isSafeInteger(appid)&&appid>0&&Number.isSafeInteger(minutes)&&minutes>=0&&Number.isSafeInteger(capturedAt)&&capturedAt>0?{steamid,appid,minutes,capturedAt}:null;
+    return /^\d{17}$/.test(steamid)&&Number.isSafeInteger(appid)&&appid>0&&Number.isSafeInteger(minutes)&&minutes>=0&&Number.isSafeInteger(capturedAt)&&capturedAt>0?{steamid,appid,minutes,capturedAt}:null;
   }
-  const match=note.match(/^steam-playtime:v[12]:(\\d+):(\\d+):(\\d+)$/);
+  const match=note.match(/^steam-playtime:v[12]:(\d+):(\d+):(\d+)$/);
   if(!match)return null;
   const appid=Number(match[1]),minutes=Number(match[2]),capturedAt=Number(match[3]);
   return Number.isSafeInteger(appid)&&appid>0&&Number.isSafeInteger(minutes)&&minutes>=0&&Number.isSafeInteger(capturedAt)&&capturedAt>0?{appid,minutes,capturedAt}:null;
