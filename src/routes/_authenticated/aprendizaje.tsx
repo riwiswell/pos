@@ -894,8 +894,6 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           const unlocked=Math.max(0,Number(steamAchievementState.data.unlocked)||0);
           const pending=Math.max(0,total-unlocked);
           const percent=total?Math.round(unlocked/total*100):0;
-          const lockedAchievements=achievements.filter(entry=>!entry.achieved);
-          const unlockedAchievements=achievements.filter(entry=>entry.achieved);
           return total>0?<div className="mt-2 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">{unlocked} de {total} logros</span>
@@ -903,37 +901,9 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:percent+"%"}}/></div>
             <p className="text-[11px] text-muted-foreground">{percent}% de logros completados.</p>
-            <details open className="rounded-lg border border-border/50 p-2">
-              <summary className="cursor-pointer text-xs font-medium">Lista de logros · {pending} pendientes</summary>
-              <div className="mt-2 max-h-64 space-y-3 overflow-y-auto">
-                {pending>0&&<div className="space-y-2">
-                  <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-300">Por conseguir ({pending})</p>
-                  {lockedAchievements.map(entry=><div key={entry.apiname} className="flex items-center gap-2 rounded-lg bg-muted/40 p-2" title={entry.description||entry.name}>
-                    {entry.icon?<img src={entry.icon} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded object-cover"/>:<span className="grid h-8 w-8 shrink-0 place-items-center rounded bg-muted">🔒</span>}
-                    <div className="min-w-0"><p className="text-xs font-medium">{entry.name}</p>{entry.description&&<p className="text-[10px] text-muted-foreground">{entry.description}</p>}</div>
-                  </div>)}
-                </div>}
-                {unlocked>0&&<div className="space-y-2">
-                  <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">Desbloqueados ({unlocked})</p>
-                  {unlockedAchievements.map(entry=><div key={entry.apiname} className="flex items-center gap-2 rounded-lg bg-muted/40 p-2" title={entry.description||entry.name}>
-                    {entry.icon?<img src={entry.icon} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded object-cover"/>:<span className="grid h-8 w-8 shrink-0 place-items-center rounded bg-muted">🏆</span>}
-                    <div className="min-w-0"><p className="text-xs font-medium">{entry.name}</p>{entry.description&&<p className="text-[10px] text-muted-foreground">{entry.description}</p>}</div>
-                  </div>)}
-                </div>}
-              </div>
-            </details>
           </div>:null;
         })()}
-        {steamAchievementState?.data?.supported&&Number(steamAchievementState.data.total)>0&&<Button size="sm" type="button" variant="ghost" className="mt-1 h-7 px-1 text-xs text-muted-foreground" onClick={()=>onLoadSteamAchievements?.(steamGame.appid,true)}>Actualizar logros</Button>}
       </div>}
-      <details className="rounded-lg border border-border/50 p-2">
-        <summary className="cursor-pointer text-xs font-medium">Editar ficha y acciones</summary>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {isGame&&!photoUrl&&<Button size="sm" variant="outline" disabled={findingCover} onClick={()=>void findGameCover()}><Search className="mr-1 h-3.5 w-3.5"/>{findingCover?"Buscando…":"Buscar carátula"}</Button>}
-          <Button size="sm" variant="outline" onClick={onEdit}><Pencil className="mr-1 h-3.5 w-3.5"/>Editar</Button>
-          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={"Eliminar "+item.title} onClick={()=>void onDelete()}><Trash2 className="h-4 w-4 text-destructive"/></Button>
-        </div>
-      </details>
     </div>
     </div>
   </article>;
