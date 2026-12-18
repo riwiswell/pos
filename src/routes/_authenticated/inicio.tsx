@@ -613,7 +613,7 @@ function CurrentGameCard() {
   const sessionQuery = useLGList("learning_sessions", "created_at");
   const { user } = useAuth();
   const steamLibraryQuery = useQuery({
-    queryKey: ["steam", "library", "home", user?.id],
+    queryKey: ["steam", "library", user?.id],
     queryFn: () => requestSteamApi<SteamLibraryResponse>("/api/steam/library"),
     enabled: Boolean(user?.id),
     staleTime: 120_000,

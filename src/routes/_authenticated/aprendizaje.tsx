@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BookOpen,Check,ChevronDown,ChevronUp,Clock,ExternalLink,FileText,ImagePlus,NotebookPen,Pencil,Plus,Save,Search,Trash2,X } from "lucide-react";
@@ -20,7 +20,7 @@ import {
   preloadLearningCover,
 } from "@/services/learning-cover.service";
 import { CoverLightbox } from "@/components/learning/CoverLightbox";
-import { requestSteamApi, type SteamAchievementState, type SteamGame } from "@/components/learning/SteamLibraryPanel";
+import { requestSteamApi, type SteamAchievementState, type SteamGame, type SteamLibraryResponse } from "@/components/learning/SteamLibraryPanel";
 export const Route=createFileRoute("/_authenticated/aprendizaje")({component:LearningPage});
 const LANGS=[
  {code:"en",name:"Inglés",variants:[["en-US","Estados Unidos","🇺🇸"],["en-GB","Reino Unido","🇬🇧"]]},
@@ -192,7 +192,7 @@ function LearningPage(){
     {current==="books"?<Books/>:current==="languages"?<Languages/>:<OtherLearning mode="resources"/>}
   </div>;
 }
-export function VideoGamesLibrary({steamGames=[]}:{steamGames?:SteamGame[]}){return <OtherLearning mode="games" steamGames={steamGames}/>;}
+export function VideoGamesLibrary({steamGames}:{steamGames?:SteamGame[]}={}){return <OtherLearning mode="games" steamGames={steamGames}/>;}
 
 function normalizeGameTitle(value:string){
   const normalized=value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
@@ -939,7 +939,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     </div>
   </article>;
 }
-function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"games";steamGames?:SteamGame[]}){
+function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"resources"|"games";steamGames?:SteamGame[]}){
   const q=useLGList("learning_items");
   const sessions=useLGList("learning_sessions","session_date");
   const m=useLGMutations("learning_items");
@@ -948,6 +948,14 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
   const[sort,setSort]=useState<LearningSort>("used_desc");
   const{user}=useAuth();
   const isGames=mode==="games";
+  const steamLibraryQuery=useQuery({
+    queryKey:["steam","library",user?.id],
+    queryFn:()=>requestSteamApi<SteamLibraryResponse>("/api/steam/library"),
+    enabled:isGames&&!providedSteamGames&&Boolean(user?.id),
+    staleTime:120_000,
+    retry:false,
+  });
+  const steamGames=providedSteamGames??steamLibraryQuery.data?.games??[];
   const[adding,setAdding]=useState(false);
   const[editingId,setEditingId]=useState<string|null>(null);
   const editFormRef=useRef<HTMLDivElement|null>(null);
@@ -1151,10 +1159,18 @@ function OtherLearning({mode="resources",steamGames=[]}:{mode?:"resources"|"game
     {isGames&&<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1b2838]/20 bg-gradient-to-r from-[#171a21] to-[#26384b] p-3 text-white shadow-sm">
       <div className="flex min-w-0 items-center gap-3">
         <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-2xl" aria-hidden="true">🎮</div>
-        <div className="min-w-0"><p className="font-semibold">Steam</p><p className="text-xs text-slate-300">La biblioteca real se consulta y sincroniza en el panel superior; aquí conservas tus registros manuales.</p></div>
+        <div className="min-w-0">
+          <p className="font-semibold">Steam</p>
+          {steamLibraryQuery.isLoading&&<p className="text-xs text-slate-300">Conectando con tu biblioteca…</p>}
+          {steamLibraryQuery.isError&&<p className="text-xs text-rose-200">{steamLibraryQuery.error instanceof Error?steamLibraryQuery.error.message:"No se pudo consultar Steam."}</p>}
+          {steamLibraryQuery.isSuccess&&<p className="text-xs text-slate-300">{steamGames.length.toLocaleString("es-CO")} juegos recibidos · {((Number(steamLibraryQuery.data?.total_playtime_minutes)||0)/60).toLocaleString("es-CO",{maximumFractionDigits:1})} h acumuladas</p>}
+          {steamLibraryQuery.isSuccess&&<p className="text-[10px] text-slate-400">La sincronización de tiempo se ejecuta automáticamente al cargar esta pantalla.</p>}
+        </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <span className="inline-flex h-9 items-center rounded-lg border border-white/15 px-3 text-xs text-slate-200">Datos importados arriba</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" className="border-white/25 bg-white/5 text-white hover:bg-white/10" disabled={steamLibraryQuery.isFetching} onClick={()=>void steamLibraryQuery.refetch()}>
+          {steamLibraryQuery.isFetching?"Consultando…":"Sincronizar Steam"}
+        </Button>
         <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/25 px-3 text-sm font-medium text-white transition hover:bg-white/10">
           Mi perfil <ExternalLink className="h-3.5 w-3.5"/>
         </a>
