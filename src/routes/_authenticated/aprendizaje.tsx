@@ -65,13 +65,20 @@ async function stableSteamRowId(seed:string):Promise<string>{
   const value=hex.join("");
   return value.slice(0,8)+"-"+value.slice(8,12)+"-"+value.slice(12,16)+"-"+value.slice(16,20)+"-"+value.slice(20);
 }
-function steamSnapshotNote(appid:number,minutes:number,capturedAt=Date.now(),steamid?:string){return steamid?"steam-playtime:v3:"+steamid+":"+appid+":"+minutes+":"+capturedAt:"steam-playtime:v2:"+appid+":"+minutes+":"+capturedAt;}
-function parseSteamSnapshotNote(value:unknown):{appid:number;minutes:number;capturedAt:number;steamid?:string}|null{
+function steamSnapshotNote(appid:number,minutes:number,capturedAt=Date.now(),steamid?:string,source:"own"|"family"="own",playable=true){
+  return steamid?"steam-playtime:v4:"+steamid+":"+appid+":"+minutes+":"+capturedAt+":"+source+":"+(playable?"1":"0"):"steam-playtime:v2:"+appid+":"+minutes+":"+capturedAt;
+}
+function parseSteamSnapshotNote(value:unknown):{appid:number;minutes:number;capturedAt:number;steamid?:string;source?:"own"|"family";playable?:boolean}|null{
   const note=String(value??"");
+  const family=note.match(/^steam-playtime:v4:(\d+):(\d+):(\d+):(\d+):(own|family):([01])$/);
+  if(family){
+    const steamid=family[1],appid=Number(family[2]),minutes=Number(family[3]),capturedAt=Number(family[4]);
+    return /^\d{17}$/.test(steamid)&&Number.isSafeInteger(appid)&&appid>0&&Number.isSafeInteger(minutes)&&minutes>=0&&Number.isSafeInteger(capturedAt)&&capturedAt>0?{steamid,appid,minutes,capturedAt,source:family[5] as "own"|"family",playable:family[6]==="1"}:null;
+  }
   const secondary=note.match(/^steam-playtime:v3:(\d+):(\d+):(\d+):(\d+)$/);
   if(secondary){
     const steamid=secondary[1],appid=Number(secondary[2]),minutes=Number(secondary[3]),capturedAt=Number(secondary[4]);
-    return /^\d{17}$/.test(steamid)&&Number.isSafeInteger(appid)&&appid>0&&Number.isSafeInteger(minutes)&&minutes>=0&&Number.isSafeInteger(capturedAt)&&capturedAt>0?{steamid,appid,minutes,capturedAt}:null;
+    return /^\d{17}$/.test(steamid)&&Number.isSafeInteger(appid)&&appid>0&&Number.isSafeInteger(minutes)&&minutes>=0&&Number.isSafeInteger(capturedAt)&&capturedAt>0?{steamid,appid,minutes,capturedAt,source:"own",playable:true}:null;
   }
   const match=note.match(/^steam-playtime:v[12]:(\d+):(\d+):(\d+)$/);
   if(!match)return null;
@@ -963,8 +970,13 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     if(!snapshot)return null;
     const libraryGame=secondarySteamLibraryQuery.data?.games.find((game:any)=>Number(game.appid)===snapshot.appid);
     const linkedItem=(q.data||[]).find((item:any)=>item.id===marker.learning_item_id);
-    if(!libraryGame)return null;
-    return {...libraryGame,name:String(linkedItem?.title||libraryGame.name),steamid:SECONDARY_STEAM_PROFILE_ID,accountLabel:"mcdowell_kurumi",learningItemId:String(marker.learning_item_id)};
+    if(!libraryGame&&snapshot.source!=="family")return null;
+    return {
+      ...(libraryGame||{appid:snapshot.appid,name:String(linkedItem?.title||"Juego Steam"),playtime_forever:snapshot.minutes,playtime_disconnected:0,playtime_2weeks:0,rtime_last_played:0,img_icon_url:""}),
+      name:String(linkedItem?.title||libraryGame?.name||"Juego Steam"),
+      steamid:SECONDARY_STEAM_PROFILE_ID,accountLabel:"mcdowell_kurumi",learningItemId:String(marker.learning_item_id),
+      source:snapshot.source||"own",playable:snapshot.playable!==false
+    };
   }).filter(Boolean) as Array<SteamGame & {learningItemId:string}>;
   const importedSecondaryAppIds=secondarySteamAppIds;
   const[adding,setAdding]=useState(false);
@@ -1222,7 +1234,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         const item=existing||createdByTitle.get(key);
         if(!item)throw new Error("No se pudo asociar "+game.name+" con su ficha en POS.");
         const markerId=await stableSteamRowId("steam-snapshot:"+user.id+":"+item.id+":"+SECONDARY_STEAM_PROFILE_ID+":"+game.appid);
-        return {id:markerId,user_id:user.id,learning_item_id:item.id,session_date:todayISO(),minutes:0,activity_type:"game_steam_snapshot",notes:steamSnapshotNote(Number(game.appid),steamPlaytimeMinutes(game),Date.now(),SECONDARY_STEAM_PROFILE_ID)};
+        return {id:markerId,user_id:user.id,learning_item_id:item.id,session_date:todayISO(),minutes:0,activity_type:"game_steam_snapshot",notes:steamSnapshotNote(Number(game.appid),steamPlaytimeMinutes(game),Date.now(),SECONDARY_STEAM_PROFILE_ID,game.source==="family"?"family":"own",game.playable!==false)};
       }));
       const {error}=await (supabase as any).from("learning_sessions").upsert(linkedRows,{onConflict:"id"});
       if(error)throw error;
