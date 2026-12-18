@@ -11,6 +11,8 @@ export type SteamGame = {
   playtime_2weeks?: number;
   rtime_last_played?: number;
   img_icon_url?: string;
+  steamid?: string;
+  accountLabel?: string;
 };
 
 export type SteamLibraryResponse = {
