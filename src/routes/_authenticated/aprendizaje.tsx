@@ -1207,7 +1207,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         if(!existing&&!gamesToCreate.has(key))gamesToCreate.set(key,game);
         return {game,key,existing};
       });
-      const createdItems=gamesToCreate.size?await m.createMany.mutateAsync([...gamesToCreate.entries()].map(([key,game])=>({
+      const createdItems=gamesToCreate.size?await m.createMany.mutateAsync([...gamesToCreate.values()].map(game=>({
         user_id:user.id,title:String(game.name),kind:"video_game",minutes_total:0,
         platform:"Steam · mcdowell_kurumi",
         cover_path:"https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/library_600x900_2x.jpg",
