@@ -731,17 +731,45 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
   playerUrl.searchParams.set("key",env.STEAM_API_KEY);
   playerUrl.searchParams.set("steamid",STEAM_PROFILE_ID);
   playerUrl.searchParams.set("appid",String(appid));
+  playerUrl.searchParams.set("l","spanish");
   const playerResponse=await fetch(playerUrl.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
-  if([400,403,404,422].includes(playerResponse.status)){
-   return unsupported("Steam no permite consultar los logros de este juego para este perfil.");
+  let playerAchievements:any[]|null=null;
+  if(playerResponse.ok){
+   const playerPayload=await playerResponse.json() as any;
+   const playerStats=playerPayload?.playerstats;
+   if(playerStats?.success&&Array.isArray(playerStats.achievements))playerAchievements=playerStats.achievements;
   }
-  if(!playerResponse.ok)return json({error:"Steam no pudo consultar el progreso de logros ("+playerResponse.status+")."},502);
-  const playerPayload=await playerResponse.json() as any;
-  const playerStats=playerPayload?.playerstats;
-  if(!playerStats?.success||!Array.isArray(playerStats.achievements)){
-   return unsupported("Este juego no publica logros consultables para este perfil.");
+
+  // Some games/profiles reject GetPlayerAchievements despite exposing a public
+  // schema. Try Steam's documented raw-stats endpoint as a second source.
+  if(!playerAchievements){
+   const statsUrl=new URL("https://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v2/");
+   statsUrl.searchParams.set("key",env.STEAM_API_KEY);
+   statsUrl.searchParams.set("steamid",STEAM_PROFILE_ID);
+   statsUrl.searchParams.set("appid",String(appid));
+   const statsResponse=await fetch(statsUrl.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+   if(statsResponse.ok){
+    const statsPayload=await statsResponse.json() as any;
+    const stats=statsPayload?.playerstats?.stats;
+    if(Array.isArray(stats)){
+     const achievementNames=new Set(schemaAchievements.map((definition:any)=>String(definition.name||"")).filter(Boolean));
+     const matchingStats=stats.filter((entry:any)=>achievementNames.has(String(entry.name||"")));
+     if(matchingStats.length){
+      playerAchievements=matchingStats.map((entry:any)=>({
+       apiname:String(entry.name),
+       achieved:Number(entry.value)>0,
+       unlocktime:0
+      }));
+     }
+    }
+   }
   }
-  const playerByName=new Map(playerStats.achievements.map((item:any)=>[String(item.apiname),item]));
+  if(!playerAchievements){
+   const status=playerResponse.status;
+   const detail=status&&!playerResponse.ok?"Steam rechazó la consulta (HTTP "+status+").":"Steam no entregó el progreso personal.";
+   return unsupported(detail+" El catálogo público de este juego sí existe. Revisa en Steam > Perfil > Editar perfil > Ajustes de privacidad que «Detalles de juegos» esté en Público y que el juego no esté marcado como privado; después vuelve a actualizar los logros.");
+  }
+  const playerByName=new Map(playerAchievements.map((item:any)=>[String(item.apiname),item]));
   // The public game schema provides all entries; missing player entries remain locked.
   const achievements=schemaAchievements.map((definition:any)=>{
    const apiname=String(definition.name||"");
