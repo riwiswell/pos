@@ -397,8 +397,7 @@ function BookCard({book,notes,coverPath,hasCompletionReward,onSave,onRecordSessi
     const input=event.currentTarget;
     const file=input.files?.[0];
     if(!file)return;
-    setUploadingCover(true);
-    try{
+    setUploadingCover(true);    try{
       const nextPath=await privateMediaService.uploadPhoto(file);
       try{
         await onSave({cover_path:nextPath});
@@ -711,7 +710,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     try{
       await onUpdateSession(entry.id,{minutes:value,session_date:editSessionDate});
       setEditingSessionId(null);
-      toast.success("Sesión actualizada; el tiempo acumulado se recalculó.");
+      toast.success(steamGame?"Sesión corregida en el historial; el total sigue a Steam.":"Sesión actualizada; el tiempo acumulado se recalculó.");
     }catch(error){
       toast.error(error instanceof Error?error.message:"No se pudo actualizar la sesión.");
     }finally{setSavingEditId(null);}
@@ -726,7 +725,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     setSavingSession(true);
     try{
       await onRecordSession(value,selectedDate,isChess?sessionSource:undefined,isGame?nextProgress:undefined);
-      toast.success(isChess?"Tiempo de ajedrez registrado.":isGame?"Sesión de videojuego registrada y avance actualizado.":"Tiempo jugado guardado.");
+      toast.success(isChess?"Tiempo de ajedrez registrado.":isGame?(steamGame?"Sesión guardada en el historial; el total sigue a Steam.":"Sesión de videojuego registrada y avance actualizado."):"Tiempo jugado guardado.");
       setRecording(false);
       setSessionDurationHours("0,5");
       setSessionDate(todayISO());
@@ -797,8 +796,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{width:Math.min(100,Math.max(0,Number(item.progress)||0))+"%"}}/></div>
         </>}
         <div className="rounded-xl border border-border/60 bg-muted/25 px-2.5 py-2">
-          <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-medium text-muted-foreground">{isChess?"Tiempo de ajedrez":isGame?"Tiempo acumulado":"Tiempo jugado"}</span>
+          <div className="flex items-center justify-between gap-2 text-[11px]">            <span className="font-medium text-muted-foreground">{isChess?"Tiempo de ajedrez":isGame?(steamGame?"Tiempo según Steam":"Tiempo acumulado"):"Tiempo jugado"}</span>
             <span className="font-semibold tabular-nums">{totalPlayedMinutes>0?(totalPlayedMinutes>=60?Math.floor(totalPlayedMinutes/60)+" h"+(totalPlayedMinutes%60?" "+(totalPlayedMinutes%60)+" min":""):totalPlayedMinutes+" min"):"Sin sesiones"}</span>
           </div>
 
@@ -806,7 +804,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
         {(isGame||isChess)&&<details className="rounded-lg border border-border/50 p-2">
           <summary className="cursor-pointer text-xs font-medium">{isGame?"Registrar o editar sesiones":"Ver sesiones de práctica"}</summary>
           <div className="mt-2 space-y-2">
-        {isGame&&sessionCount===0&&<div className="space-y-2 rounded-lg border border-border/50 p-2">
+        {isGame&&sessionCount===0&&!steamGame&&<div className="space-y-2 rounded-lg border border-border/50 p-2">
           {editingLegacyTotal
             ? <div className="space-y-2">
                 <label className="block text-[11px] text-muted-foreground">Tiempo acumulado anterior (horas)
@@ -983,11 +981,10 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
             linkedCount++;
             const snapshotId=await stableSteamRowId("steam-snapshot:"+user.id+":"+existing.id+":"+game.appid);
             candidates.push({game,item:existing,steamMinutes,snapshotId});
-            const manualTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===existing.id&&entry.activity_type==="game"&&Number(entry.minutes)>0).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);
             const storedTotal=Math.max(0,Number(existing.minutes_total)||0);
-            const total=Math.max(storedTotal,manualTotal,steamMinutes);
             const patch:Record<string,unknown>={};
-            if(total>storedTotal)patch.minutes_total=total;
+            // Steam is the source of truth for linked games. Session rows remain as history.
+            if(storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
             if(!existing.cover_path)patch.cover_path=cover;
             if(!existing.platform)patch.platform="Steam";
             if(Object.keys(patch).length)pendingUpdates.push({id:existing.id,patch});
@@ -1134,7 +1131,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     return()=>{cancelled=true;};
   },[isGames,steamAchievementAppIdsKey,loadSteamAchievements]);
   const resetForm=()=>{setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setEditingId(null);setAdding(false);};
-  const startEdit=(item:any)=>{const sessionTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);const steamTotal=steamPlaytimeMinutes(steamGameForTitle(String(item.title||"")));setTitle(item.title||"");setKind(item.kind==="game"?"video_game":item.kind||"other");setNotes(item.notes||"");setGoalDescription(item.goal_description||"");setGoalDate(item.goal_date||"");setGameProgress(String(item.progress??0));setGameMinutes(minutesToHoursInput(Math.max(sessionTotal,Math.max(0,Number(item.minutes_total)||0),steamTotal)));setPlatform(item.platform||"");setGenre(item.genre||"");setEditingId(item.id);setAdding(true);};
+  const startEdit=(item:any)=>{const sessionTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);const steamTotal=steamPlaytimeMinutes(steamGameForTitle(String(item.title||"")));setTitle(item.title||"");setKind(item.kind==="game"?"video_game":item.kind||"other");setNotes(item.notes||"");setGoalDescription(item.goal_description||"");setGoalDate(item.goal_date||"");setGameProgress(String(item.progress??0));setGameMinutes(minutesToHoursInput(steamGameForTitle(String(item.title||""))?steamTotal:Math.max(sessionTotal,Math.max(0,Number(item.minutes_total)||0))));setPlatform(item.platform||"");setGenre(item.genre||"");setEditingId(item.id);setAdding(true);};
   const saveItem=async()=>{
     const isGame=kind==="video_game"||kind==="game";
     if(!title.trim()){toast.error("Escribe el nombre del elemento.");return;}
@@ -1143,14 +1140,16 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     const parsedMinutes=hoursInputToMinutes(gameMinutes);
     if(isGame&&(parsedMinutes===null||parsedMinutes>1000000)){toast.error("Escribe un tiempo válido en horas (por ejemplo, 10,1).");return;}
     const existingItem=editingId?(q.data||[]).find((item:any)=>item.id===editingId):null;
+    const matchedSteamGame=isGame?steamGameForTitle(title.trim()):undefined;
+    const savedMinutes=matchedSteamGame?steamPlaytimeMinutes(matchedSteamGame):parsedMinutes;
     let coverPath=existingItem?.cover_path??null;
     if(isGame&&!coverPath)coverPath=resolveLearningCoverUrl(await lookupLearningCover({kind:"game",title:title.trim()}));
     const coverPatch=isGame&&!existingItem?.cover_path?{cover_path:coverPath}:{};
     if(editingId){
-      await m.update.mutateAsync({id:editingId,patch:{title:title.trim(),kind,notes:cleanNotes||null,goal_description:isGame?(goalDescription.trim()||null):null,goal_date:isGame?(goalDate||null):null,progress:isGame?progress:undefined,minutes_total:isGame?parsedMinutes!:undefined,platform:isGame?(platform.trim()||null):null,genre:isGame?(genre.trim()||null):null,...coverPatch}});
+      await m.update.mutateAsync({id:editingId,patch:{title:title.trim(),kind,notes:cleanNotes||null,goal_description:isGame?(goalDescription.trim()||null):null,goal_date:isGame?(goalDate||null):null,progress:isGame?progress:undefined,minutes_total:isGame?savedMinutes!:undefined,platform:isGame?(platform.trim()||null):null,genre:isGame?(genre.trim()||null):null,...coverPatch}});
       toast.success("Elemento actualizado.");
     }else{
-      await m.create.mutateAsync({user_id:user?.id,title:title.trim(),kind,notes:cleanNotes||null,status:"active",goal_description:isGame?(goalDescription.trim()||null):null,goal_date:isGame?(goalDate||null):null,progress:isGame?progress:0,minutes_total:isGame?parsedMinutes!:0,platform:isGame?(platform.trim()||null):null,genre:isGame?(genre.trim()||null):null,...coverPatch});
+      await m.create.mutateAsync({user_id:user?.id,title:title.trim(),kind,notes:cleanNotes||null,status:"active",goal_description:isGame?(goalDescription.trim()||null):null,goal_date:isGame?(goalDate||null):null,progress:isGame?progress:0,minutes_total:isGame?savedMinutes!:0,platform:isGame?(platform.trim()||null):null,genre:isGame?(genre.trim()||null):null,...coverPatch});
       toast.success(isGame&&coverPath?"Videojuego agregado con carátula sugerida.":"Elemento agregado.");
     }
     resetForm();
@@ -1197,8 +1196,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         <label className="text-xs text-muted-foreground">Plataforma
           <select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={platform} onChange={e=>setPlatform(e.target.value)}>
             <option value="">Elegir plataforma</option>
-            {platform&&!GAME_PLATFORMS.includes(platform)&&<option value={platform}>{platform}</option>}
-            {GAME_PLATFORMS.map(value=><option key={value} value={value}>{value}</option>)}
+            {platform&&!GAME_PLATFORMS.includes(platform)&&<option value={platform}>{platform}</option>}            {GAME_PLATFORMS.map(value=><option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         <label className="text-xs text-muted-foreground">Género
@@ -1211,7 +1209,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         <label className="text-xs text-muted-foreground">Objetivo<Input className="mt-1" placeholder="Ej. Terminar la historia" value={goalDescription} onChange={e=>setGoalDescription(e.target.value)}/></label>
         <label className="text-xs text-muted-foreground">Fecha objetivo<Input className="mt-1" type="date" value={goalDate} onChange={e=>setGoalDate(e.target.value)}/></label>
         <label className="text-xs text-muted-foreground">Avance (%)<Input className="mt-1" type="number" min="0" max="100" value={gameProgress} onChange={e=>setGameProgress(e.target.value)}/></label>
-        <label className="text-xs text-muted-foreground">Tiempo acumulado (horas)<Input className="mt-1" type="text" inputMode="decimal" placeholder="Ej. 10,1" value={gameMinutes} onChange={e=>setGameMinutes(e.target.value)}/></label>
+        <label className="text-xs text-muted-foreground">Tiempo acumulado (horas)<Input className="mt-1" type="text" inputMode="decimal" placeholder="Ej. 10,1" value={gameMinutes} disabled={Boolean(steamGameForTitle(title.trim()))} onChange={e=>setGameMinutes(e.target.value)}/>{steamGameForTitle(title.trim())&&<span className="mt-1 block text-[10px] text-[#4b9bc8]">Este tiempo lo actualiza Steam.</span>}</label>
       </div>}
       {editingId&&<p className="text-xs text-muted-foreground">{isGames?"Puedes actualizar la ficha y el tiempo acumulado. Las sesiones detalladas se corrigen desde la tarjeta del videojuego.":"Puedes actualizar el nombre, la categoría y la descripción."}</p>}
     </div>}
@@ -1230,7 +1228,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         const storedMinutes=isGameItem(item)?Math.max(0,...duplicateItems.map((entry:any)=>Number(entry.minutes_total)||0)):0;
         const steamGame=isGameItem(item)?steamGameForTitle(String(item.title||"")):undefined;
         const steamCurrentMinutes=isGameItem(item)?steamPlaytimeMinutes(steamGame):0;
-        const minutesPlayed=Math.max(previousSessionSum,storedMinutes,steamCurrentMinutes);
+        const minutesPlayed=steamGame?steamCurrentMinutes:Math.max(previousSessionSum,storedMinutes);
         const hasCompletionReward=itemSessions.some((entry:any)=>entry.activity_type==="game_completion");
         return <OtherLearningCard
           key={item.id} item={item} minutesPlayed={minutesPlayed} sessionCount={playedSessions.length}
