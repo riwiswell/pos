@@ -80,7 +80,7 @@ export function SteamSecondaryLibraryPanel({alreadyImportedAppIds,onImportSelect
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
           <Input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar un juego de esta cuenta…" className="border-white/15 bg-white/10 pl-9 text-white placeholder:text-slate-400"/>
         </div>
-        <span className="text-xs text-slate-300">{imported.size} ya importados · {selectedGames.length} seleccionados</span>
+        <span className="text-xs text-slate-300">{imported.size} vinculados · {selectedGames.length} seleccionados</span>
       </div>
       <div className="max-h-[420px] space-y-1 overflow-y-auto rounded-xl border border-white/10 bg-black/10 p-1">
         {filtered.map(game=>{
@@ -89,7 +89,7 @@ export function SteamSecondaryLibraryPanel({alreadyImportedAppIds,onImportSelect
           return <label key={game.appid} className={"flex cursor-pointer items-center gap-3 rounded-lg p-2 transition "+(isImported?"opacity-55":"hover:bg-white/10")}>
             <input type="checkbox" checked={isSelected} disabled={isImported||loading||importing} onChange={event=>toggle(game.appid,event.target.checked)} className="h-4 w-4 shrink-0 accent-sky-400"/>
             <img src={"https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/capsule_184x69.jpg"} alt="" loading="lazy" className="h-10 w-[74px] shrink-0 rounded object-cover bg-slate-800"/>
-            <span className="min-w-0 flex-1 text-sm">{game.name}<span className="block text-[11px] text-slate-400">{isImported?"Ya está en POS":"AppID "+game.appid}</span></span>
+            <span className="min-w-0 flex-1 text-sm">{game.name}<span className="block text-[11px] text-slate-400">{isImported?"Vinculado a tu ficha":"AppID "+game.appid}</span></span>
             <span className="shrink-0 text-right text-xs tabular-nums text-slate-300">{formatPlaytime(steamMinutes(game))}</span>
           </label>;
         })}
@@ -104,11 +104,11 @@ export function SteamSecondaryLibraryPanel({alreadyImportedAppIds,onImportSelect
             return next;
           })}>Seleccionar visibles</Button>
           <Button type="button" size="sm" disabled={!selectedGames.length||importing} onClick={()=>void importGames()}>
-            {importing?"Importando…":<><Check className="mr-1 h-4 w-4"/>Importar seleccionados ({selectedGames.length})</>}
+            {importing?"Importando…":<><Check className="mr-1 h-4 w-4"/>Vincular seleccionados ({selectedGames.length})</>}
           </Button>
         </div>
       </div>
-      <p className="text-[10px] text-slate-400">Solo se agregan los juegos marcados. Sus horas y logros quedan asociados a mcdowell_kurumi, separados de tu cuenta principal.</p>
+      <p className="text-[10px] text-slate-400">Solo se vinculan los juegos marcados. Sus horas y logros quedan asociados a mcdowell_kurumi, separados de tu cuenta principal.</p>
     </>}
     {!loading&&!error&&games.length===0&&<p className="rounded-lg bg-white/5 p-3 text-sm text-slate-300">Steam no devolvió juegos para esta cuenta. Revisa que los detalles de juegos estén configurados como públicos.</p>}
   </section>;
