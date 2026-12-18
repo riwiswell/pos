@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -655,7 +655,7 @@ function plainTextFromRichValue(value: unknown): string {
     .trim();
 }
 
-function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onUpdateSession,onUpdateLegacyTotal,onCompleteGame,hasCompletionReward,minutesPlayed=0,sessionCount=0,recentSessions=[],sessionHistory=[],steamGame,steamAchievementState,onLoadSteamAchievements}:{item:any;onEdit:()=>void;onDelete:()=>Promise<unknown>;onSaveCover:(path:string)=>Promise<unknown>;onRecordSession:(minutes:number,sessionDate?:string,source?:string,progress?:number)=>Promise<unknown>;onUpdateSession:(id:string,patch:Record<string,unknown>)=>Promise<unknown>;onUpdateLegacyTotal:(minutes:number)=>Promise<unknown>;onCompleteGame:()=>Promise<unknown>;hasCompletionReward:boolean;minutesPlayed?:number;sessionCount?:number;recentSessions?:any[];sessionHistory?:any[];steamGame?:SteamGame;steamAchievementState?:SteamAchievementState;onLoadSteamAchievements?:(appid:number)=>void}){
+function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onUpdateSession,onUpdateLegacyTotal,onCompleteGame,hasCompletionReward,minutesPlayed=0,sessionCount=0,recentSessions=[],sessionHistory=[],steamGame,steamAchievementState,onLoadSteamAchievements}:{item:any;onEdit:()=>void;onDelete:()=>Promise<unknown>;onSaveCover:(path:string)=>Promise<unknown>;onRecordSession:(minutes:number,sessionDate?:string,source?:string,progress?:number)=>Promise<unknown>;onUpdateSession:(id:string,patch:Record<string,unknown>)=>Promise<unknown>;onUpdateLegacyTotal:(minutes:number)=>Promise<unknown>;onCompleteGame:()=>Promise<unknown>;hasCompletionReward:boolean;minutesPlayed?:number;sessionCount?:number;recentSessions?:any[];sessionHistory?:any[];steamGame?:SteamGame;steamAchievementState?:SteamAchievementState;onLoadSteamAchievements?:(appid:number,force?:boolean)=>void}){
   const[uploading,setUploading]=useState(false);
   const[findingCover,setFindingCover]=useState(false);
   const[readyRemoteGameCoverUrl,setReadyRemoteGameCoverUrl]=useState<string|null>(null);
@@ -885,9 +885,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           <span className="text-muted-foreground">{steamGame.rtime_last_played? "Última partida: "+new Date(steamGame.rtime_last_played*1000).toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}):"Sin última partida registrada"}</span>
         </div>
         {Number(steamGame.playtime_2weeks)>0&&<p className="mt-1 text-muted-foreground">Últimas 2 semanas: {(Number(steamGame.playtime_2weeks)/60).toLocaleString("es-CO",{maximumFractionDigits:1})} h</p>}
-        {!steamAchievementState?.data&&!steamAchievementState?.loading&&<Button size="sm" type="button" variant="ghost" className="mt-1 h-7 px-1 text-xs text-[#4b9bc8] hover:bg-[#66c0f4]/10 dark:text-[#8bd0fa]" onClick={()=>onLoadSteamAchievements?.(steamGame.appid)}>Ver logros de Steam</Button>}
         {steamAchievementState?.loading&&<p className="mt-1 text-muted-foreground">Consultando logros…</p>}
-        {steamAchievementState?.error&&<p className="mt-1 text-destructive">{steamAchievementState.error}</p>}
+        {steamAchievementState?.error&&<div className="mt-1 space-y-1"><p className="text-destructive">{steamAchievementState.error}</p><Button size="sm" type="button" variant="ghost" className="h-7 px-1 text-xs" onClick={()=>onLoadSteamAchievements?.(steamGame.appid,true)}>Reintentar logros</Button></div>}
         {steamAchievementState?.data&&!steamAchievementState.data.supported&&<p className="mt-1 text-muted-foreground">{steamAchievementState.data.message||"Este juego no tiene logros publicados en Steam."}</p>}
         {steamAchievementState?.data?.supported&&(()=>{
           const achievements=steamAchievementState.data.achievements||[];
@@ -897,15 +896,15 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           const percent=total?Math.round(unlocked/total*100):0;
           const lockedAchievements=achievements.filter(entry=>!entry.achieved);
           const unlockedAchievements=achievements.filter(entry=>entry.achieved);
-          return <div className="mt-2 space-y-2">
+          return total>0?<div className="mt-2 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">{unlocked} de {total} logros</span>
               <span className={pending>0?"font-medium text-amber-600 dark:text-amber-300":"font-medium text-emerald-600 dark:text-emerald-300"}>{pending>0?pending+" pendientes":"Completados"}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{width:percent+"%"}}/></div>
             <p className="text-[11px] text-muted-foreground">{percent}% de logros completados.</p>
-            <details className="rounded-lg border border-border/50 p-2">
-              <summary className="cursor-pointer text-xs font-medium">Ver lista de logros · {pending} pendientes</summary>
+            <details open className="rounded-lg border border-border/50 p-2">
+              <summary className="cursor-pointer text-xs font-medium">Lista de logros · {pending} pendientes</summary>
               <div className="mt-2 max-h-64 space-y-3 overflow-y-auto">
                 {pending>0&&<div className="space-y-2">
                   <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-300">Por conseguir ({pending})</p>
@@ -923,9 +922,9 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
                 </div>}
               </div>
             </details>
-          </div>;
+          </div>:null;
         })()}
-        {steamAchievementState?.data&&<Button size="sm" type="button" variant="ghost" className="mt-1 h-7 px-1 text-xs text-muted-foreground" onClick={()=>onLoadSteamAchievements?.(steamGame.appid)}>Actualizar logros</Button>}
+        {steamAchievementState?.data?.supported&&Number(steamAchievementState.data.total)>0&&<Button size="sm" type="button" variant="ghost" className="mt-1 h-7 px-1 text-xs text-muted-foreground" onClick={()=>onLoadSteamAchievements?.(steamGame.appid,true)}>Actualizar logros</Button>}
       </div>}
       <details className="rounded-lg border border-border/50 p-2">
         <summary className="cursor-pointer text-xs font-medium">Editar ficha y acciones</summary>
@@ -973,6 +972,8 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
   const[genre,setGenre]=useState("");
   const[filter,setFilter]=useState("all");
   const[steamAchievementStates,setSteamAchievementStates]=useState<Record<number,SteamAchievementState>>({});
+  const steamAchievementInFlightRef=useRef<Set<number>>(new Set());
+  const steamAchievementAttemptedRef=useRef<Set<number>>(new Set());
   const steamImportInFlightRef=useRef<string|null>(null);
   const steamImportCompletedRef=useRef<string|null>(null);
   const isGameItem=(item:any)=>item.kind==="video_game"||item.kind==="game";
@@ -1122,17 +1123,41 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
       }
     })();
   },[isGames,user?.id,steamGames,steamImportSignature,q.data,q.isLoading,sessions.data,sessions.isLoading,queryClient]);
-  const loadSteamAchievements=async(appid:number)=>{
+  const loadSteamAchievements=useCallback(async(appid:number,force=false)=>{
+    if(steamAchievementInFlightRef.current.has(appid))return;
+    if(!force&&steamAchievementAttemptedRef.current.has(appid))return;
+    steamAchievementInFlightRef.current.add(appid);
+    steamAchievementAttemptedRef.current.add(appid);
     setSteamAchievementStates(current=>({...current,[appid]:{...current[appid],loading:true,error:undefined}}));
     try{
       const data=await requestSteamApi<import("@/components/learning/SteamLibraryPanel").SteamAchievementsResponse>("/api/steam/achievements?appid="+encodeURIComponent(String(appid)));
       setSteamAchievementStates(current=>({...current,[appid]:{data}}));
     }catch(error){
       setSteamAchievementStates(current=>({...current,[appid]:{error:error instanceof Error?error.message:"No se pudieron consultar los logros."}}));
+    }finally{
+      steamAchievementInFlightRef.current.delete(appid);
     }
-  };
+  },[]);
   const steamByTitle=new Map(steamGames.map(game=>[normalizeGameTitle(game.name),game]));
   const steamGameForTitle=(title:string)=>steamByTitle.get(normalizeGameTitle(title));
+  const steamAchievementAppIds=[...new Set(uniqueGameItems
+    .map((item:any)=>steamGameForTitle(String(item.title||""))?.appid)
+    .filter((appid:any):appid is number=>Number.isSafeInteger(appid)&&appid>0))].sort((a,b)=>a-b);
+  const steamAchievementAppIdsKey=steamAchievementAppIds.join(",");
+  useEffect(()=>{
+    if(!isGames||!steamAchievementAppIdsKey)return;
+    let cancelled=false;
+    const queue=steamAchievementAppIdsKey.split(",").map(Number).filter(id=>Number.isSafeInteger(id)&&id>0);
+    const worker=async()=>{
+      while(!cancelled){
+        const appid=queue.shift();
+        if(!appid)return;
+        await loadSteamAchievements(appid);
+      }
+    };
+    void Promise.all([worker(),worker()]);
+    return()=>{cancelled=true;};
+  },[isGames,steamAchievementAppIdsKey,loadSteamAchievements]);
   const resetForm=()=>{setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setEditingId(null);setAdding(false);};
   const startEdit=(item:any)=>{const sessionTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);const steamTotal=Math.max(0,Number(steamGameForTitle(String(item.title||""))?.playtime_forever)||0);setTitle(item.title||"");setKind(item.kind==="game"?"video_game":item.kind||"other");setNotes(item.notes||"");setGoalDescription(item.goal_description||"");setGoalDate(item.goal_date||"");setGameProgress(String(item.progress??0));setGameMinutes(minutesToHoursInput(Math.max(sessionTotal,Math.max(0,Number(item.minutes_total)||0),steamTotal)));setPlatform(item.platform||"");setGenre(item.genre||"");setEditingId(item.id);setAdding(true);};
   const saveItem=async()=>{
