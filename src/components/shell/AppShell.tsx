@@ -226,14 +226,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     item: NavItem,
     options: { forceExpanded?: boolean; onNavigate?: () => void; hideHelp?: boolean; reorderable?: boolean; compact?: boolean } = {},
   ) => {
-    const visible = !isMenuModuleHidden(item.key, hiddenModules);
     const expanded = options.forceExpanded ?? !collapsed;
     const canReorder = options.reorderable !== false && orderedItems.some((entry) => entry.key === item.key);
     const isActive = pathname.startsWith(item.to) &&
       (!item.search || (routeSearch.tab ?? "habitos") === item.search.tab);
     return (
       <div key={item.key} data-sidebar-item-key={item.key}
-        className={cn("flex min-w-0 items-center gap-1 rounded-xl transition-colors cursor-grab select-none active:cursor-grabbing", !visible && "opacity-55", draggingKey === item.key && "opacity-45", dragTarget === item.key && "bg-sidebar-accent ring-2 ring-sidebar-primary/60")}
+        className={cn("flex min-w-0 items-center gap-1 rounded-xl transition-colors cursor-grab select-none active:cursor-grabbing", draggingKey === item.key && "opacity-45", dragTarget === item.key && "bg-sidebar-accent ring-2 ring-sidebar-primary/60")}
         onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
           if (!canReorder || event.button !== 0) return;
           if (event.target instanceof Element && event.target.closest("button")) return;
