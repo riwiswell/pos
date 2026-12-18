@@ -13,6 +13,19 @@ export type SteamGame = {
   img_icon_url?: string;
   steamid?: string;
   accountLabel?: string;
+  source?: "own" | "family";
+  playable?: boolean;
+  exclude_reason?: string;
+};
+
+export type SteamFamilyLibraryResponse = {
+  steamId: string;
+  accountLabel: string;
+  familyName: string;
+  familyMemberCount: number;
+  game_count: number;
+  games: SteamGame[];
+  fetched_at: string;
 };
 
 export type SteamLibraryResponse = {
@@ -47,14 +60,18 @@ export type SteamAchievementState = {
   error?: string;
 };
 
-export async function requestSteamApi<T>(path: string): Promise<T> {
+export async function requestSteamApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session?.access_token) {
     throw new Error("Tu sesión del POS no está activa. Inicia sesión de nuevo.");
   }
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  headers.set("Authorization", "Bearer " + data.session.access_token);
   const response = await fetch(path, {
-    method: "GET",
-    headers: { Accept: "application/json", Authorization: "Bearer " + data.session.access_token },
+    ...init,
+    method: init.method || "GET",
+    headers,
     cache: "no-store",
   });
   let payload: any = {};
