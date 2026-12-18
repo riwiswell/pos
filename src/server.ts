@@ -687,14 +687,16 @@ async function handleSteamLibrary(request:Request,env:Env):Promise<Response>{
   const games=result.games.map((game:any)=>({
    appid:Number(game.appid),name:String(game.name||("Juego "+game.appid)),
    playtime_forever:Math.max(0,Number(game.playtime_forever)||0),
+   playtime_disconnected:Math.max(0,Number(game.playtime_disconnected)||0),
    playtime_2weeks:Math.max(0,Number(game.playtime_2weeks)||0),
    rtime_last_played:Math.max(0,Number(game.rtime_last_played)||0),
    img_icon_url:typeof game.img_icon_url==="string"?game.img_icon_url:""
   })).filter((game:any)=>Number.isSafeInteger(game.appid)&&game.appid>0);
-  games.sort((a:any,b:any)=>b.playtime_forever-a.playtime_forever||a.name.localeCompare(b.name));
+  const totalMinutes=(game:any)=>game.playtime_forever+game.playtime_disconnected;
+  games.sort((a:any,b:any)=>totalMinutes(b)-totalMinutes(a)||a.name.localeCompare(b.name));
   return json({
    steamId:STEAM_PROFILE_ID,game_count:result.game_count,
-   total_playtime_minutes:games.reduce((sum:number,game:any)=>sum+game.playtime_forever,0),
+   total_playtime_minutes:games.reduce((sum:number,game:any)=>sum+totalMinutes(game),0),
    games,fetched_at:new Date().toISOString()
   });
  }catch(error){

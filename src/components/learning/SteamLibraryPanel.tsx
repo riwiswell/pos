@@ -7,6 +7,7 @@ export type SteamGame = {
   appid: number;
   name: string;
   playtime_forever: number;
+  playtime_disconnected?: number;
   playtime_2weeks?: number;
   rtime_last_played?: number;
   img_icon_url?: string;
@@ -94,7 +95,7 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
 
   useEffect(() => { void syncLibrary(); }, [syncLibrary]);
 
-  const playedGames = games.filter((game) => Number(game.playtime_forever) > 0).length;
+  const playedGames = games.filter((game) => Number(game.playtime_forever) + Number(game.playtime_disconnected || 0) > 0).length;
 
   return (
     <section className="space-y-3 rounded-2xl border border-[#1b2838]/25 bg-gradient-to-br from-[#171a21] via-[#1b2838] to-[#20364b] p-3 text-white shadow-sm sm:p-4">

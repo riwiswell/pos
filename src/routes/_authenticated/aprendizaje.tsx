@@ -40,6 +40,9 @@ function flagForLanguageProfile(profile:any){
   const fallback=LANGS.find((lang:any)=>lang.code===profile.language_code)?.variants?.[0]?.[0]||"";
   return flagForLocale(profile.locale_code||fallback);
 }
+function steamPlaytimeMinutes(game:Pick<SteamGame,"playtime_forever"|"playtime_disconnected">|null|undefined):number{
+  return Math.max(0,Math.round(Number(game?.playtime_forever)||0))+Math.max(0,Math.round(Number(game?.playtime_disconnected)||0));
+}
 function minutesToHoursInput(minutes:unknown){
   const value=Math.max(0,Number(minutes)||0);
   return String(Number((value/60).toFixed(2)));
@@ -59,9 +62,9 @@ async function stableSteamRowId(seed:string):Promise<string>{
   const value=hex.join("");
   return value.slice(0,8)+"-"+value.slice(8,12)+"-"+value.slice(12,16)+"-"+value.slice(16,20)+"-"+value.slice(20);
 }
-function steamSnapshotNote(appid:number,minutes:number,capturedAt=Date.now()){return "steam-playtime:v1:"+appid+":"+minutes+":"+capturedAt;}
+function steamSnapshotNote(appid:number,minutes:number,capturedAt=Date.now()){return "steam-playtime:v2:"+appid+":"+minutes+":"+capturedAt;}
 function parseSteamSnapshotNote(value:unknown):{appid:number;minutes:number;capturedAt:number}|null{
-  const match=String(value??"").match(/^steam-playtime:v1:(\d+):(\d+):(\d+)$/);
+  const match=String(value??"").match(/^steam-playtime:v[12]:(\d+):(\d+):(\d+)$/);
   if(!match)return null;
   const appid=Number(match[1]),minutes=Number(match[2]),capturedAt=Number(match[3]);
   return Number.isSafeInteger(appid)&&appid>0&&Number.isSafeInteger(minutes)&&minutes>=0&&Number.isSafeInteger(capturedAt)&&capturedAt>0?{appid,minutes,capturedAt}:null;
@@ -884,6 +887,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           <span className="font-semibold text-[#4b9bc8] dark:text-[#8bd0fa]">Steam</span>
           <span className="text-muted-foreground">{steamGame.rtime_last_played? "Última partida: "+new Date(steamGame.rtime_last_played*1000).toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}):"Sin última partida registrada"}</span>
         </div>
+        <p className="mt-1 text-muted-foreground">Tiempo acumulado según Steam: {Math.floor(steamPlaytimeMinutes(steamGame)/60)} h {steamPlaytimeMinutes(steamGame)%60} min</p>
+        {Number(steamGame.playtime_disconnected)>0&&<p className="mt-1 text-muted-foreground">Incluye {Math.floor(Number(steamGame.playtime_disconnected)/60)} h {Math.round(Number(steamGame.playtime_disconnected)%60)} min registrados sin conexión.</p>}
         {Number(steamGame.playtime_2weeks)>0&&<p className="mt-1 text-muted-foreground">Últimas 2 semanas: {(Number(steamGame.playtime_2weeks)/60).toLocaleString("es-CO",{maximumFractionDigits:1})} h</p>}
         {steamAchievementState?.loading&&<p className="mt-1 text-muted-foreground">Consultando logros…</p>}
         {steamAchievementState?.error&&<div className="mt-1 space-y-1"><p className="text-destructive">{steamAchievementState.error}</p><Button size="sm" type="button" variant="ghost" className="h-7 px-1 text-xs" onClick={()=>onLoadSteamAchievements?.(steamGame.appid,true)}>Reintentar logros</Button></div>}
@@ -952,7 +957,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
   const uniqueGameItems=isGames?dedupeGameItems(items,sessions.data||[]):items;
   const visibleItems=sortLearningItems(isGames?uniqueGameItems:items.filter((item:any)=>filter==="all"||item.kind===filter),sessions.data||[],sort);
 
-  const steamImportSignature=steamGames.map(game=>String(game.appid)+":"+Math.max(0,Number(game.playtime_forever)||0)).sort().join("|");
+  const steamImportSignature=steamGames.map(game=>String(game.appid)+":"+steamPlaytimeMinutes(game)).sort().join("|");
   useEffect(()=>{
     if(!isGames||!user?.id||steamGames.length===0||!q.data||q.isLoading||sessions.isLoading)return;
     if(steamImportCompletedRef.current===steamImportSignature||steamImportInFlightRef.current===steamImportSignature)return;
@@ -971,7 +976,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         for(const game of steamGames){
           const key=normalizeGameTitle(String(game.name||""));
           if(!key)continue;
-          const steamMinutes=Math.max(0,Math.round(Number(game.playtime_forever)||0));
+          const steamMinutes=steamPlaytimeMinutes(game);
           const existing=byTitle.get(key)??[...byTitle.values()].find((candidate:any)=>normalizeGameTitle(String(candidate.title||""))===key);
           const cover="https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/library_600x900_2x.jpg";
           if(existing){
@@ -1070,7 +1075,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
             const game=steamGames.find(candidate=>normalizeGameTitle(String(candidate.name||""))===normalizeGameTitle(String(created.title||"")));
             if(!game)return null;
             const id=await stableSteamRowId("steam-snapshot:"+user.id+":"+created.id+":"+game.appid);
-            return {id,user_id:user.id,learning_item_id:created.id,session_date:todayISO(),minutes:0,activity_type:"game_steam_snapshot",notes:steamSnapshotNote(Number(game.appid),Math.max(0,Math.round(Number(game.playtime_forever)||0)))};
+            return {id,user_id:user.id,learning_item_id:created.id,session_date:todayISO(),minutes:0,activity_type:"game_steam_snapshot",notes:steamSnapshotNote(Number(game.appid),steamPlaytimeMinutes(game))};
           }));
           const valid=newMarkers.filter(Boolean);
           if(valid.length){
@@ -1129,7 +1134,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     return()=>{cancelled=true;};
   },[isGames,steamAchievementAppIdsKey,loadSteamAchievements]);
   const resetForm=()=>{setTitle("");setKind(isGames?"video_game":"course");setNotes("");setGoalDescription("");setGoalDate("");setGameProgress("0");setGameMinutes("0");setPlatform("");setGenre("");setEditingId(null);setAdding(false);};
-  const startEdit=(item:any)=>{const sessionTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);const steamTotal=Math.max(0,Number(steamGameForTitle(String(item.title||""))?.playtime_forever)||0);setTitle(item.title||"");setKind(item.kind==="game"?"video_game":item.kind||"other");setNotes(item.notes||"");setGoalDescription(item.goal_description||"");setGoalDate(item.goal_date||"");setGameProgress(String(item.progress??0));setGameMinutes(minutesToHoursInput(Math.max(sessionTotal,Math.max(0,Number(item.minutes_total)||0),steamTotal)));setPlatform(item.platform||"");setGenre(item.genre||"");setEditingId(item.id);setAdding(true);};
+  const startEdit=(item:any)=>{const sessionTotal=(sessions.data||[]).filter((entry:any)=>entry.learning_item_id===item.id).reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);const steamTotal=steamPlaytimeMinutes(steamGameForTitle(String(item.title||"")));setTitle(item.title||"");setKind(item.kind==="game"?"video_game":item.kind||"other");setNotes(item.notes||"");setGoalDescription(item.goal_description||"");setGoalDate(item.goal_date||"");setGameProgress(String(item.progress??0));setGameMinutes(minutesToHoursInput(Math.max(sessionTotal,Math.max(0,Number(item.minutes_total)||0),steamTotal)));setPlatform(item.platform||"");setGenre(item.genre||"");setEditingId(item.id);setAdding(true);};
   const saveItem=async()=>{
     const isGame=kind==="video_game"||kind==="game";
     if(!title.trim()){toast.error("Escribe el nombre del elemento.");return;}
@@ -1224,7 +1229,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         const previousSessionSum=playedSessions.reduce((sum:number,entry:any)=>sum+Math.max(0,Number(entry.minutes)||0),0);
         const storedMinutes=isGameItem(item)?Math.max(0,...duplicateItems.map((entry:any)=>Number(entry.minutes_total)||0)):0;
         const steamGame=isGameItem(item)?steamGameForTitle(String(item.title||"")):undefined;
-        const steamCurrentMinutes=isGameItem(item)?Math.max(0,Number(steamGame?.playtime_forever)||0):0;
+        const steamCurrentMinutes=isGameItem(item)?steamPlaytimeMinutes(steamGame):0;
         const minutesPlayed=Math.max(previousSessionSum,storedMinutes,steamCurrentMinutes);
         const hasCompletionReward=itemSessions.some((entry:any)=>entry.activity_type==="game_completion");
         return <OtherLearningCard
