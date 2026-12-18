@@ -60,13 +60,6 @@ function useCollapsed() {
 function orderedAllItems(order: string[] | undefined) {
   const originalOrder = order ?? [];
   const savedOrder = [...originalOrder];
-  // Keep Ocio visible near the top even for profiles that still carry the old saved menu order.
-  const ocioIndex = savedOrder.indexOf("ocio");
-  if (ocioIndex >= 0) {
-    const [ocioKey] = savedOrder.splice(ocioIndex, 1);
-    const wellbeingAnchor = savedOrder.indexOf("emociones");
-    savedOrder.splice(wellbeingAnchor >= 0 ? wellbeingAnchor + 1 : Math.min(5, savedOrder.length), 0, ocioKey);
-  }
   const keys = [...savedOrder, ...NAV_ITEMS.map((item) => item.key)];
   const rank = new Map<string, number>();
   keys.forEach((key, index) => { if (!rank.has(key)) rank.set(key, index); });
@@ -143,6 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<string | null>(null);
   const dragState = useRef<{ key: string; pointerId: number; startY: number; active: boolean; targetKey: string | null; order: string[] } | null>(null);
+  const suppressDraggedClick = useRef(false);
   const menuSaveSequence = useRef(0);
   const menuSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -265,45 +259,62 @@ export function AppShell({ children }: { children: ReactNode }) {
       (!item.search || (routeSearch.tab ?? "habitos") === item.search.tab);
     return (
       <div key={item.key} data-sidebar-item-key={item.key}
-        className={cn("flex min-w-0 items-center gap-1 rounded-xl transition-colors", !visible && "opacity-55", draggingKey === item.key && "opacity-45", dragTarget === item.key && "bg-sidebar-accent ring-2 ring-sidebar-primary/60")}>
-        {expanded && canReorder && <button type="button" aria-label={"Arrastrar para reordenar " + item.label} title="Arrastra para cambiar de posición"
-          className="flex h-7 w-4 shrink-0 touch-none cursor-grab items-center justify-center rounded text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-primary active:cursor-grabbing"
-          onPointerDown={(event: PointerEvent<HTMLButtonElement>) => {
-            if (event.button !== 0) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            dragState.current = { key: item.key, pointerId: event.pointerId, startY: event.clientY, active: false, targetKey: null, order: orderedItems.map((entry) => entry.key) };
-          }}
-          onPointerMove={(event: PointerEvent<HTMLButtonElement>) => {
-            const current = dragState.current;
-            if (!current || current.key !== item.key || current.pointerId !== event.pointerId) return;
-            if (!current.active && Math.abs(event.clientY - current.startY) < 5) return;
-            if (!current.active) { current.active = true; setDraggingKey(current.key); }
-            event.preventDefault();
-            const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-sidebar-item-key]");
-            const targetKey = target?.dataset.sidebarItemKey;
-            current.targetKey = targetKey && targetKey !== current.key ? targetKey : null;
-            setDragTarget(current.targetKey);
-          }}
-          onPointerUp={(event: PointerEvent<HTMLButtonElement>) => {
-            const current = dragState.current;
-            if (!current || current.key !== item.key || current.pointerId !== event.pointerId) return;
-            dragState.current = null; setDraggingKey(null); setDragTarget(null);
-            const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-sidebar-item-key]");
-            const targetKey = hit?.dataset.sidebarItemKey ?? current.targetKey;
-            if (!current.active || !targetKey) return;
-            const nextOrder = [...current.order];
-            const from = nextOrder.indexOf(current.key); const to = nextOrder.indexOf(targetKey);
-            if (from < 0 || to < 0 || from === to) return;
-            nextOrder.splice(from, 1); nextOrder.splice(to, 0, current.key);
-            void persistMenu(nextOrder, hiddenModules);
-          }}
-          onPointerCancel={(event: PointerEvent<HTMLButtonElement>) => {
-            const current = dragState.current;
-            if (!current || current.key !== item.key || current.pointerId !== event.pointerId) return;
-            dragState.current = null; setDraggingKey(null); setDragTarget(null);
-          }}>
+        className={cn("flex min-w-0 items-center gap-1 rounded-xl transition-colors cursor-grab select-none active:cursor-grabbing", !visible && "opacity-55", draggingKey === item.key && "opacity-45", dragTarget === item.key && "bg-sidebar-accent ring-2 ring-sidebar-primary/60")}
+        onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
+          if (!canReorder || event.button !== 0) return;
+          if (event.target instanceof Element && event.target.closest("button")) return;
+          const captureTarget = event.target instanceof Element ? event.target as Element & { setPointerCapture: (pointerId: number) => void } : event.currentTarget;
+          captureTarget.setPointerCapture(event.pointerId);
+          suppressDraggedClick.current = false;
+          dragState.current = { key: item.key, pointerId: event.pointerId, startY: event.clientY, active: false, targetKey: null, order: orderedItems.map((entry) => entry.key) };
+        }}
+        onPointerMove={(event: PointerEvent<HTMLDivElement>) => {
+          const current = dragState.current;
+          if (!current || current.key !== item.key || current.pointerId !== event.pointerId) return;
+          if (!current.active && Math.abs(event.clientY - current.startY) < 5) return;
+          if (!current.active) { current.active = true; setDraggingKey(current.key); }
+          event.preventDefault();
+          const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-sidebar-item-key]");
+          const targetKey = target?.dataset.sidebarItemKey;
+          current.targetKey = targetKey && targetKey !== current.key ? targetKey : null;
+          setDragTarget(current.targetKey);
+        }}
+        onPointerUp={(event: PointerEvent<HTMLDivElement>) => {
+          const current = dragState.current;
+          if (!current || current.key !== item.key || current.pointerId !== event.pointerId) return;
+          dragState.current = null;
+          setDraggingKey(null);
+          setDragTarget(null);
+          suppressDraggedClick.current = current.active;
+          if (current.active) window.setTimeout(() => { suppressDraggedClick.current = false; }, 300);
+          const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-sidebar-item-key]");
+          const targetKey = hit?.dataset.sidebarItemKey ?? current.targetKey;
+          if (!current.active || !targetKey) return;
+          const nextOrder = [...current.order];
+          const from = nextOrder.indexOf(current.key);
+          const to = nextOrder.indexOf(targetKey);
+          if (from < 0 || to < 0 || from === to) return;
+          nextOrder.splice(from, 1);
+          nextOrder.splice(to, 0, current.key);
+          void persistMenu(nextOrder, hiddenModules);
+        }}
+        onPointerCancel={(event: PointerEvent<HTMLDivElement>) => {
+          const current = dragState.current;
+          if (!current || current.key !== item.key || current.pointerId !== event.pointerId) return;
+          dragState.current = null;
+          setDraggingKey(null);
+          setDragTarget(null);
+        }}
+        onClickCapture={(event) => {
+          if (!suppressDraggedClick.current) return;
+          suppressDraggedClick.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}>
+        {expanded && canReorder && <span aria-hidden="true" title="Arrastra este módulo para cambiarlo de posición"
+          className="flex h-7 w-4 shrink-0 touch-none cursor-grab items-center justify-center rounded text-sidebar-foreground/50">
           <GripVertical className="h-4 w-4" />
-        </button>}
+        </span>}
         <Link to={item.to} search={(p: Record<string, unknown>) => ({ ...p, ...item.search })} preload="intent" preloadDelay={0} title={item.label}
           onClick={options.onNavigate}
           className={cn("flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent", options.compact && "min-h-[32px] py-1", !expanded && "flex-none justify-center px-0", isActive && "bg-sidebar-accent")}>

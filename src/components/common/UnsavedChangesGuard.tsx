@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useBlocker } from "@tanstack/react-router";
 
 type EditableControl = HTMLElement;
 type SaveAttempt = { existingToasts: Set<Element> };
@@ -66,8 +65,8 @@ function initialControlValue(control: EditableControl): string {
   return control.getAttribute("data-initial-value") ?? control.innerHTML;
 }
 
-function formScope(element: Element): Element {
-  return element.closest("form, [role='dialog'], [data-unsaved-scope], .glass, section, article") ?? document.body;
+function formScope(element: Element): Element | null {
+  return element.closest("form, [role='dialog'], [data-unsaved-scope]");
 }
 
 function isDismissLabel(label: string): boolean {
@@ -91,7 +90,6 @@ function blockEvent(event: Event) {
 export function UnsavedChangesGuard() {
   const [dirty, setDirty] = useState(false);
   const dirtyControls = useRef(new Map<EditableControl, { baseline: string; scope: Element; changedByUser: boolean }>());
-  const dirtyRef = useRef(false);
   const pendingSaveScopes = useRef(new Map<Element, SaveAttempt>());
 
   const refreshDirty = () => {
@@ -101,7 +99,6 @@ export function UnsavedChangesGuard() {
     const next = Array.from(dirtyControls.current).some(
       ([control, entry]) => entry.changedByUser && controlValue(control) !== entry.baseline,
     );
-    dirtyRef.current = next;
     setDirty((current) => (current === next ? current : next));
     return next;
   };
@@ -145,27 +142,14 @@ export function UnsavedChangesGuard() {
     window.setTimeout(() => pendingSaveScopes.current.delete(scope), 12_000);
   };
 
-  useBlocker({
-    shouldBlockFn: () => {
-      if (!dirtyRef.current) return false;
-      const leave = window.confirm(discardMessage);
-      if (leave) {
-        dirtyControls.current.clear();
-        pendingSaveScopes.current.clear();
-        refreshDirty();
-        return false;
-      }
-      return true;
-    },
-    enableBeforeUnload: () => dirtyRef.current,
-  });
-
   useEffect(() => {
     const onFocus = (event: Event) => {
       if (!isEditableControl(event.target)) return;
       const control = event.target;
+      const scope = formScope(control);
+      if (!scope) return;
       if (!dirtyControls.current.has(control)) {
-        dirtyControls.current.set(control, { baseline: controlValue(control), scope: formScope(control), changedByUser: false });
+        dirtyControls.current.set(control, { baseline: controlValue(control), scope, changedByUser: false });
       }
       refreshDirty();
     };
@@ -173,9 +157,11 @@ export function UnsavedChangesGuard() {
     const onInput = (event: Event) => {
       if (!isEditableControl(event.target)) return;
       const control = event.target;
+      const scope = formScope(control);
+      if (!scope) return;
       const entry = dirtyControls.current.get(control) ?? {
         baseline: initialControlValue(control),
-        scope: formScope(control),
+        scope,
         changedByUser: false,
       };
       dirtyControls.current.set(control, { ...entry, changedByUser: true });
@@ -202,13 +188,14 @@ export function UnsavedChangesGuard() {
 
       const button = target.closest("button, [role='button'], input[type='submit']");
       if (!button) return;
+      const scope = formScope(button);
+      if (!scope) return;
       const label = (
         button.getAttribute("aria-label") ||
         button.getAttribute("title") ||
         button.textContent ||
         (button instanceof HTMLInputElement ? button.value : "")
       ).trim();
-      const scope = formScope(button);
 
       if (isDismissLabel(label)) {
         if (!confirmDiscard(scope)) {
@@ -232,19 +219,6 @@ export function UnsavedChangesGuard() {
       const dialogs = Array.from(document.querySelectorAll("[role='dialog']"));
       const dialog = dialogs.reverse().find((candidate) => scopeHasChanges(candidate));
       if (!dialog) return;
-      if (!confirmDiscard(dialog)) {
-        blockEvent(event);
-        return;
-      }
-      clearScope(dialog);
-    };
-
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      const dialogs = Array.from(document.querySelectorAll("[role='dialog']"));
-      const dialog = dialogs.reverse().find((candidate) => scopeHasChanges(candidate));
-      if (!dialog || dialog.contains(target)) return;
       if (!confirmDiscard(dialog)) {
         blockEvent(event);
         return;
@@ -277,7 +251,6 @@ export function UnsavedChangesGuard() {
     document.addEventListener("click", onClick, true);
     document.addEventListener("submit", onSubmit, true);
     document.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("pointerdown", onPointerDown, true);
     if (document.body) observer.observe(document.body, { childList: true, subtree: true });
 
     return () => {
@@ -288,7 +261,6 @@ export function UnsavedChangesGuard() {
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("submit", onSubmit, true);
       document.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("pointerdown", onPointerDown, true);
     };
   }, []);
 

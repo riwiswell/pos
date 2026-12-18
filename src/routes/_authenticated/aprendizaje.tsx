@@ -1083,7 +1083,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         steamImportCompletedRef.current=steamImportSignature;
         if(detectedMinutes>0)toast.success("Steam detectó "+detectedMinutes+" minutos nuevos en "+detectedGames+" juego(s); quedaron en tu historial.");
         else if(newItems.length||pendingUpdates.length||initializedBaselines>0)toast.success("Steam integrado: "+newItems.length+" juegos nuevos, "+linkedCount+" vinculados y "+initializedBaselines+" contadores inicializados.");
-        else toast.info("Steam sincronizado: "+linkedCount+" juegos revisados; no hay tiempo nuevo desde la última sincronización.");
+
       }catch(error){
         toast.error(error instanceof Error?"No se pudo completar la sincronización Steam: "+error.message:"No se pudo completar la sincronización Steam.");
       }finally{
