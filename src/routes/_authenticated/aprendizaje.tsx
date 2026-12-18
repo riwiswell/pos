@@ -887,7 +887,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
         {Number(steamGame.playtime_2weeks)>0&&<p className="mt-1 text-muted-foreground">Últimas 2 semanas: {(Number(steamGame.playtime_2weeks)/60).toLocaleString("es-CO",{maximumFractionDigits:1})} h</p>}
         {steamAchievementState?.loading&&<p className="mt-1 text-muted-foreground">Consultando logros…</p>}
         {steamAchievementState?.error&&<div className="mt-1 space-y-1"><p className="text-destructive">{steamAchievementState.error}</p><Button size="sm" type="button" variant="ghost" className="h-7 px-1 text-xs" onClick={()=>onLoadSteamAchievements?.(steamGame.appid,true)}>Reintentar logros</Button></div>}
-        {steamAchievementState?.data&&!steamAchievementState.data.supported&&<p className="mt-1 text-muted-foreground">{steamAchievementState.data.message||"Este juego no tiene logros publicados en Steam."}</p>}
+        {steamAchievementState?.data&&!steamAchievementState.data.supported&&Number(steamAchievementState.data.total)>0&&<p className="mt-1 text-muted-foreground">{steamAchievementState.data.message||"No se pudo consultar el progreso de este juego."}</p>}
         {steamAchievementState?.data?.supported&&(()=>{
           const achievements=steamAchievementState.data.achievements||[];
           const total=Math.max(0,Number(steamAchievementState.data.total)||achievements.length);
