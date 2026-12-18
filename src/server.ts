@@ -29,7 +29,7 @@ function json(data:unknown,status=200){return new Response(JSON.stringify(data),
 function getPrivilegedSupabaseKey(env:Env){return env.SUPABASE_SECRET_KEY??env.SUPABASE_SERVICE_ROLE_KEY??"";}
 async function supabaseFetch(env:Env,path:string,init:RequestInit={}){const key=getPrivilegedSupabaseKey(env);if(!env.SUPABASE_URL||!key)throw new Error("Supabase server credentials are not configured");const headers=new Headers(init.headers);headers.set("apikey",key);if(key.startsWith("sb_secret_"))headers.delete("Authorization");else headers.set("Authorization","Bearer "+key);headers.set("Content-Type","application/json");if(!headers.has("Prefer"))headers.set("Prefer","return=representation");return fetch(env.SUPABASE_URL+"/rest/v1/"+path,{...init,headers})}
 function getPublishableKey(env:Env){return env.SUPABASE_PUBLISHABLE_KEY??env.VITE_SUPABASE_PUBLISHABLE_KEY??"";}
-async function userFromBearer(request:Request,env:Env){const auth=request.headers.get("Authorization");const key=getPublishableKey(env);if(!auth||!env.SUPABASE_URL||!key)return null;const r=await fetch(env.SUPABASE_URL+"/auth/v1/user",{headers:{apikey:key,Authorization:auth}});if(!r.ok)return null;return await r.json() as {id:string}}
+async function userFromBearer(request:Request,env:Env){const auth=request.headers.get("Authorization");const key=getPublishableKey(env);if(!auth||!env.SUPABASE_URL||!key)return null;const r=await fetch(env.SUPABASE_URL+"/auth/v1/user",{headers:{apikey:key,Authorization:auth}});if(!r.ok)return null;return await r.json() as {id:string;email?:string}}
 function annualDate(reference:string,year:number):Date|null{const month=Number(reference.slice(5,7)),day=Number(reference.slice(8,10));if(!Number.isInteger(month)||!Number.isInteger(day)||month<1||month>12||day<1||day>31)return null;const date=new Date(Date.UTC(year,month-1,day));if(date.getUTCMonth()!==month-1)return new Date(Date.UTC(year,month,0));return date}
 async function syncRelationshipJobs(env:Env,userId:string,enabled:boolean){
  const base="notification_jobs?user_id=eq."+encodeURIComponent(userId)+"&source_type=eq.relationship&status=eq.pending";
@@ -665,15 +665,31 @@ async function handleLearningCover(request:Request):Promise<Response>{
 }
 
 const STEAM_PROFILE_ID="76561199548249989";
+const STEAM_SECONDARY_PROFILE_ID="76561198869346814";
+const STEAM_SECONDARY_OWNER_EMAIL="riwiswell@gmail.com";
+function steamAccountForRequest(request:Request,user:{id:string;email?:string}){
+ const source=new URL(request.url).searchParams.get("source")||"primary";
+ if(source==="primary")return {steamId:STEAM_PROFILE_ID,accountLabel:"ricardowiswell"};
+ if(source==="brother"){
+  if(String(user.email||"").trim().toLowerCase()!==STEAM_SECONDARY_OWNER_EMAIL)return null;
+  return {steamId:STEAM_SECONDARY_PROFILE_ID,accountLabel:"mcdowell_kurumi"};
+ }
+ return null;
+}
 async function handleSteamLibrary(request:Request,env:Env):Promise<Response>{
  if(request.method!=="GET")return json({error:"Método no permitido"},405);
  const user=await userFromBearer(request,env);
  if(!user)return json({error:"Tu sesión del POS no es válida. Inicia sesión de nuevo."},401);
+ const account=steamAccountForRequest(request,user);
+ if(!account){
+  const requested=new URL(request.url).searchParams.get("source")||"primary";
+  return json({error:requested==="brother"?"Esta biblioteca adicional está habilitada únicamente para tu usuario de POS.":"La cuenta de Steam solicitada no está habilitada."},403);
+ }
  if(!env.STEAM_API_KEY)return json({error:"La clave de Steam no está disponible en el servidor."},503);
  try{
   const endpoint=new URL("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/");
   endpoint.searchParams.set("key",env.STEAM_API_KEY);
-  endpoint.searchParams.set("steamid",STEAM_PROFILE_ID);
+  endpoint.searchParams.set("steamid",account.steamId);
   endpoint.searchParams.set("include_appinfo","1");
   endpoint.searchParams.set("include_played_free_games","1");
   endpoint.searchParams.set("format","json");
@@ -682,7 +698,7 @@ async function handleSteamLibrary(request:Request,env:Env):Promise<Response>{
   const payload=await response.json() as any;
   const result=payload?.response;
   if(!result||typeof result.game_count!=="number"||!Array.isArray(result.games)){
-   return json({error:"Steam no entregó tu biblioteca. Comprueba que tu perfil y los detalles de juegos estén configurados como públicos."},403);
+   return json({error:"Steam no entregó la biblioteca. Comprueba que el perfil y los detalles de juegos estén configurados como públicos."},403);
   }
   const games=result.games.map((game:any)=>({
    appid:Number(game.appid),name:String(game.name||("Juego "+game.appid)),
@@ -690,12 +706,13 @@ async function handleSteamLibrary(request:Request,env:Env):Promise<Response>{
    playtime_disconnected:Math.max(0,Number(game.playtime_disconnected)||0),
    playtime_2weeks:Math.max(0,Number(game.playtime_2weeks)||0),
    rtime_last_played:Math.max(0,Number(game.rtime_last_played)||0),
-   img_icon_url:typeof game.img_icon_url==="string"?game.img_icon_url:""
+   img_icon_url:typeof game.img_icon_url==="string"?game.img_icon_url:"",
+   steamid:account.steamId,accountLabel:account.accountLabel
   })).filter((game:any)=>Number.isSafeInteger(game.appid)&&game.appid>0);
   const totalMinutes=(game:any)=>game.playtime_forever+game.playtime_disconnected;
   games.sort((a:any,b:any)=>totalMinutes(b)-totalMinutes(a)||a.name.localeCompare(b.name));
   return json({
-   steamId:STEAM_PROFILE_ID,game_count:result.game_count,
+   steamId:account.steamId,accountLabel:account.accountLabel,game_count:result.game_count,
    total_playtime_minutes:games.reduce((sum:number,game:any)=>sum+totalMinutes(game),0),
    games,fetched_at:new Date().toISOString()
   });
@@ -739,6 +756,9 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
  if(request.method!=="GET")return json({error:"Método no permitido"},405);
  const user=await userFromBearer(request,env);
  if(!user)return json({error:"Tu sesión del POS no es válida. Inicia sesión de nuevo."},401);
+ const account=steamAccountForRequest(request,user);
+ if(!account)return json({error:"Esta biblioteca adicional está habilitada únicamente para tu usuario de POS."},403);
+ const steamId=account.steamId;
  if(!env.STEAM_API_KEY)return json({error:"La clave de Steam no está disponible en el servidor."},503);
  const appid=Number(new URL(request.url).searchParams.get("appid"));
  if(!Number.isSafeInteger(appid)||appid<1)return json({error:"El identificador del juego no es válido."},400);
@@ -761,7 +781,7 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
 
   const playerUrl=new URL("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/");
   playerUrl.searchParams.set("key",env.STEAM_API_KEY);
-  playerUrl.searchParams.set("steamid",STEAM_PROFILE_ID);
+  playerUrl.searchParams.set("steamid",steamId);
   playerUrl.searchParams.set("appid",String(appid));
   playerUrl.searchParams.set("l","spanish");
   const playerResponse=await fetch(playerUrl.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
@@ -779,7 +799,7 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
   if(playerAchievements===null){
    const statsUrl=new URL("https://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v2/");
    statsUrl.searchParams.set("key",env.STEAM_API_KEY);
-   statsUrl.searchParams.set("steamid",STEAM_PROFILE_ID);
+   statsUrl.searchParams.set("steamid",steamId);
    statsUrl.searchParams.set("appid",String(appid));
    const statsResponse=await fetch(statsUrl.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
    rawStatsStatus=statsResponse.status;
@@ -799,7 +819,7 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
   // Steam's legacy community XML endpoint can expose public unlocks even when
   // its player-stats Web API endpoints reject a profile request.
   if(playerAchievements===null){
-   const communityUrl=new URL("https://steamcommunity.com/profiles/"+STEAM_PROFILE_ID+"/stats/"+appid+"/achievements/");
+   const communityUrl=new URL("https://steamcommunity.com/profiles/"+steamId+"/stats/"+appid+"/achievements/");
    communityUrl.searchParams.set("l","english");
    communityUrl.searchParams.set("xml","1");
    try{
