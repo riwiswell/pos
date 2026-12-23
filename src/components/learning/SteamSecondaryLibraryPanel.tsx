@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ExternalLink, RefreshCw, Search, ShieldCheck, Users, Clipboard, FileUp } from "lucide-react";
+import { Check, ExternalLink, RefreshCw, Search, ShieldCheck, Users, Clipboard, FileUp, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -11,6 +11,7 @@ import {
 type Props = {
   alreadyImportedAppIds: number[];
   onImportSelected: (games: SteamGame[]) => Promise<void>;
+  onHide: () => Promise<void>;
 };
 
 const SECONDARY_STEAM_ID = "76561198869346814";
@@ -39,7 +40,7 @@ type SteamFamilyExport = {
   games: SteamGame[];
 };
 
-export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSelected }: Props) {
+export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSelected, onHide }: Props) {
   const [games, setGames] = useState<SteamGame[]>([]);
   const [familyGames, setFamilyGames] = useState<SteamGame[] | null>(null);
   const [familyName, setFamilyName] = useState("");
@@ -47,6 +48,7 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
   const [loading, setLoading] = useState(true);
   const [familyLoading, setFamilyLoading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [hiding, setHiding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [familyError, setFamilyError] = useState("");
@@ -146,6 +148,12 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
     });
   };
 
+  const hidePanel = async () => {
+    setHiding(true);
+    try { await onHide(); }
+    finally { setHiding(false); }
+  };
+
   const importGames = async () => {
     if (!selectedGames.length) return;
     setImporting(true);
@@ -180,6 +188,9 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
             <RefreshCw className={"mr-1.5 h-4 w-4 " + (loading ? "animate-spin" : "")} />{loading ? "Consultando…" : "Actualizar propios"}
           </Button>
           <a href="https://steamcommunity.com/profiles/76561198869346814/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg border border-white/25 px-3 text-sm text-white hover:bg-white/10">Perfil <ExternalLink className="ml-1.5 h-3.5 w-3.5" /></a>
+          <Button type="button" size="sm" variant="ghost" className="text-slate-200 hover:bg-white/10 hover:text-white" disabled={hiding} onClick={() => void hidePanel()}>
+            <EyeOff className="mr-1.5 h-4 w-4" />{hiding ? "Ocultando…" : "Ocultar sección"}
+          </Button>
         </div>
       </div>
 
