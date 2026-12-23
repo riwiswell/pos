@@ -28,7 +28,6 @@ const FEATURE_LABELS = [
   ["health.nutrition", "Salud → Nutrición"],
   ["health.appointments", "Salud → Citas médicas"],
   ["learning.books", "Aprendizaje → Libros"],
-  ["learning.steamFamily", "Aprendizaje → Biblioteca adicional Steam Families"],
 ] as const;
 const WIDGETS = DASHBOARD_WIDGETS;
 const BACKUP_TABLES = [
