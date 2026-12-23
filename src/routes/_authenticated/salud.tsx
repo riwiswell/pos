@@ -23,6 +23,9 @@ function HealthPage(){
  const{data:profile}=useProfile();const hidden=profile?.hidden_features||{};const tabs=[["hydration","Hidratación",false],["meds","Medicamentos",false],["sleep","Sueño",false],["metrics","Medidas del cuerpo",false],["cycle","Ciclo",hidden["health.cycle"]===true],["appointments","Citas",hidden["health.appointments"]===true],["nutrition","Nutrición",hidden["health.nutrition"]===true],["bowel","Idas al baño",false]].filter((x:any)=>!x[2]);const current=tabs.some((x:any)=>x[0]===tab)?tab:tabs[0]?.[0]||"meds";const tabIcons:Record<string,any>={meds:Pill,sleep:CalendarHeart,metrics:HeartPulse,hydration:Droplets,bowel:Toilet,cycle:CalendarHeart,appointments:ClipboardList,nutrition:Leaf};return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Salud <HelpTip helpKey="health" /></h1><p className="text-sm text-muted-foreground">Medicamentos, sueño, medidas, signos vitales y seguimiento diario.</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tabs.map(([k,v])=>{const Icon=tabIcons[k as string]||HeartPulse;return <button key={k as string} onClick={()=>setTab(k as string)} aria-pressed={current===k} className={"flex min-h-12 min-w-0 items-center justify-start gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold leading-tight shadow-sm transition-colors "+(current===k?"border-primary bg-primary text-primary-foreground shadow":"border-border bg-card text-card-foreground hover:border-primary/50 hover:bg-accent")}><span className={"grid h-5 w-5 shrink-0 place-items-center rounded-md "+(current===k?"bg-primary-foreground/15":"bg-primary/10 text-primary")}><Icon className="h-3.5 w-3.5"/></span><span className="min-w-0 leading-tight">{v as string}</span></button>})}</div>{current==="hydration"?<HydrationCard/>:current==="bowel"?<BowelLogPanel/>:current==="meds"?<Medications/>:current==="sleep"?<SleepPanel/>:current==="metrics"?<HealthMetricsPanel/>:current==="cycle"?<Cycle/>:current==="appointments"?<Appointments/>:<Nutrition/>}</div>}
 type HydrationConfig = { enabled: boolean; start_time: string; end_time: string; interval_minutes: number; amount_ml: number; background_push?: boolean };
 const DEFAULT_HYDRATION: HydrationConfig = { enabled: true, start_time: "08:00", end_time: "21:30", interval_minutes: 90, amount_ml: WATER_GLASS_ML };
+const DEFAULT_DAILY_WATER_GOAL_ML = 2250;
+const MIN_DAILY_WATER_GOAL_ML = 250;
+const MAX_DAILY_WATER_GOAL_ML = 10000;
 
 function normalizeHydrationTime(value: unknown): string | null {
  const raw=String(value??"").trim();
@@ -66,12 +69,20 @@ function HydrationCard(){
  const [editTime,setEditTime]=useState("08:00");
  const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
  const [schedule,setSchedule]=useState<HydrationConfig>(DEFAULT_HYDRATION);
+ const [dailyGoalMl,setDailyGoalMl]=useState(DEFAULT_DAILY_WATER_GOAL_ML);
+ const [dailyGoalInput,setDailyGoalInput]=useState(String(DEFAULT_DAILY_WATER_GOAL_ML));
  const [showHydrationSettings,setShowHydrationSettings]=useState(false);
  const [savingSchedule,setSavingSchedule]=useState(false);
+ const [savingDailyGoal,setSavingDailyGoal]=useState(false);
  const [pushBusy,setPushBusy]=useState(false);
  useEffect(()=>{
   if(!profile)return;
   const saved={...DEFAULT_HYDRATION,...(profile.notification_preferences?.hydration??{})};
+  const configuredGoal=Number(profile.notification_preferences?.hydration?.daily_goal_ml);
+  const nextGoal=Number.isInteger(configuredGoal)&&configuredGoal>=MIN_DAILY_WATER_GOAL_ML&&configuredGoal<=MAX_DAILY_WATER_GOAL_ML
+   ?configuredGoal:DEFAULT_DAILY_WATER_GOAL_ML;
+  setDailyGoalMl(nextGoal);
+  setDailyGoalInput(String(nextGoal));
   setSchedule({
    ...saved,
    start_time:normalizeHydrationTime(saved.start_time)??DEFAULT_HYDRATION.start_time,
@@ -148,7 +159,11 @@ function HydrationCard(){
   setSchedule(normalizedSchedule);
   setSavingSchedule(true);
   try{
-   const preferences={...(profile.notification_preferences||{}),hydration:normalizedSchedule};
+   const currentHydration=profile.notification_preferences?.hydration??{};
+   const preferences={
+    ...(profile.notification_preferences||{}),
+    hydration:{...currentHydration,...normalizedSchedule,daily_goal_ml:dailyGoalMl},
+   };
    await profileMutations.save.mutateAsync({notification_preferences:preferences});
    const{data:{session}}=await supabase.auth.getSession();
    if(!session)throw new Error("Inicia sesión de nuevo para sincronizar los avisos.");
@@ -162,6 +177,30 @@ function HydrationCard(){
    else toast.success("Recordatorios en segundo plano programados.");
   }catch(error){toast.error(error instanceof Error?error.message:"No se pudieron guardar los recordatorios.");}
   finally{setSavingSchedule(false);}
+ };
+ const saveDailyGoal=async()=>{
+  if(savingDailyGoal)return;
+  const nextGoal=Number(dailyGoalInput);
+  if(!Number.isInteger(nextGoal)||nextGoal<MIN_DAILY_WATER_GOAL_ML||nextGoal>MAX_DAILY_WATER_GOAL_ML){
+   toast.error("La meta debe ser un número entero entre 250 y 10.000 ml.");
+   return;
+  }
+  setSavingDailyGoal(true);
+  try{
+   const currentHydration=profile?.notification_preferences?.hydration??{};
+   const preferences={
+    ...(profile?.notification_preferences||{}),
+    hydration:{...currentHydration,daily_goal_ml:nextGoal},
+   };
+   await profileMutations.save.mutateAsync({notification_preferences:preferences});
+   setDailyGoalMl(nextGoal);
+   setDailyGoalInput(String(nextGoal));
+   toast.success("Meta diaria de agua guardada.");
+  }catch(error){
+   toast.error(error instanceof Error?error.message:"No se pudo guardar la meta de agua.");
+  }finally{
+   setSavingDailyGoal(false);
+  }
  };
  const activatePush=async()=>{
   setPushBusy(true);
@@ -180,9 +219,9 @@ function HydrationCard(){
  return <section className="glass space-y-4 rounded-2xl p-4">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <div><h2 className="flex items-center gap-1 font-semibold">💧 Hidratación <HelpTip helpKey="hydration.daily" /></h2><p className="text-xs text-muted-foreground">Agua simple y otras bebidas se registran por separado.</p></div>
-   <div className="text-right"><p className="text-sm font-semibold tabular-nums">{(waterMl/1000).toLocaleString("es-CO",{maximumFractionDigits:2})} / 2,25 L</p><p className="text-[11px] text-muted-foreground">agua simple</p></div>
+   <div className="text-right"><p className="text-sm font-semibold tabular-nums">{(waterMl/1000).toLocaleString("es-CO",{maximumFractionDigits:2})} / {(dailyGoalMl/1000).toLocaleString("es-CO",{maximumFractionDigits:2})} L</p><p className="text-[11px] text-muted-foreground">agua simple</p></div>
   </div>
-  <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-sky-500 transition-all" style={{width:Math.min(100,Math.max(0,waterMl/2250*100))+"%"}}/></div>
+  <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-sky-500 transition-all" style={{width:Math.min(100,Math.max(0,waterMl/dailyGoalMl*100))+"%"}}/></div>
   <div className="flex flex-wrap gap-2 text-xs">
    <span className="rounded-full bg-sky-500/10 px-2.5 py-1 text-sky-700 dark:text-sky-300">Agua: {fmt(waterMl)} ml</span>
    <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-amber-800 dark:text-amber-300">Café y otras bebidas: {fmt(otherFluidMl)} ml</span>
@@ -255,11 +294,20 @@ function HydrationCard(){
   <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="text-muted-foreground">Ayer ({yesterdayDate}): {yesterdayEntries.isLoading?"cargando…":yesterdayEntries.isError?"sin conexión al historial":fmt(yesterdayWaterMl)+" ml de agua"}</span>{(entries.isError||yesterdayEntries.isError)&&<Button type="button" size="sm" variant="outline" className="h-7" onClick={()=>{void entries.refetch();void yesterdayEntries.refetch()}}>Reintentar carga</Button>}</div>
   {entries.isError&&<p className="text-xs text-destructive">No se pudo cargar el registro de bebidas. Puedes intentar registrar de todas formas; el error no bloquea el formulario. Detalle: {entries.error instanceof Error?entries.error.message:"error desconocido"}</p>}
   <Dialog open={showHydrationSettings} onOpenChange={setShowHydrationSettings}>
-   <DialogTrigger asChild><Button type="button" variant="outline" size="sm" className="gap-2" onClick={()=>setShowHydrationSettings(true)}>🔔 Configurar avisos</Button></DialogTrigger>
+   <DialogTrigger asChild><Button type="button" variant="outline" size="sm" className="gap-2" onClick={()=>setShowHydrationSettings(true)}>💧 Configurar meta y avisos</Button></DialogTrigger>
    <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-    <DialogHeader><DialogTitle>Avisos para tomar agua</DialogTitle></DialogHeader>
+    <DialogHeader><DialogTitle>Configuración de hidratación</DialogTitle></DialogHeader>
     <div className="space-y-4">
-     <p className="text-xs text-muted-foreground">Configura cuándo quieres recibir recordatorios. No se crea un hábito duplicado.</p>
+     <p className="text-xs text-muted-foreground">Define tu meta personal de agua y configura cuándo quieres recibir recordatorios.</p>
+     <div className="space-y-2 rounded-xl border p-3">
+      <div><p className="text-sm font-medium">Meta diaria de agua simple</p><p className="text-xs text-muted-foreground">Se guarda en tu cuenta y no modifica la meta de otros usuarios.</p></div>
+      <div className="flex flex-wrap items-end gap-2">
+       <label className="min-w-0 flex-1 space-y-1 text-xs text-muted-foreground">Objetivo en mililitros<Input type="number" min={MIN_DAILY_WATER_GOAL_ML} max={MAX_DAILY_WATER_GOAL_ML} step="50" inputMode="numeric" value={dailyGoalInput} onChange={event=>setDailyGoalInput(event.target.value)}/></label>
+       <span className="pb-2 text-xs tabular-nums text-muted-foreground">{Number.isFinite(Number(dailyGoalInput))&&Number(dailyGoalInput)>0?(Number(dailyGoalInput)/1000).toLocaleString("es-CO",{maximumFractionDigits:2})+" L":"—"}</span>
+       <Button size="sm" disabled={savingDailyGoal||profileQuery.isLoading} onClick={()=>void saveDailyGoal()}>{savingDailyGoal?"Guardando…":"Guardar meta"}</Button>
+      </div>
+      <p className="text-[11px] text-muted-foreground">Puedes elegir entre 250 y 10.000 ml. Esta configuración es una meta personal, no una recomendación médica.</p>
+     </div>
      <div className="flex items-center justify-between gap-3 rounded-xl border p-3"><div><p className="text-sm font-medium">Activar avisos</p><p className="text-xs text-muted-foreground">Puedes pausarlos cuando quieras.</p></div><Switch checked={schedule.enabled} onCheckedChange={enabled=>setSchedule(current=>({...current,enabled}))}/></div>
      {schedule.enabled&&<div className="grid grid-cols-2 gap-3">
       <label className="space-y-1 text-xs text-muted-foreground">Desde<Input type="time" value={schedule.start_time} onChange={e=>setSchedule(current=>({...current,start_time:e.target.value}))}/></label>
