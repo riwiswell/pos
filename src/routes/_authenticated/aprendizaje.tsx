@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"; import { Input } from "@/compon
 import { GlobalDateHeader } from "@/components/common/GlobalDateHeader"; import { HelpTip } from "@/components/common/HelpTip"; import { RichTextEditor } from "@/components/common/RichTextEditor";
 import { SafeRichText } from "@/components/common/SafeRichText";
 import { ErrorState } from "@/components/common/States";
-import { useLGList,useLGMutations } from "@/hooks/use-life-graph"; import { lifeGraphService } from "@/services/life-graph.service"; import { useAuth } from "@/hooks/use-auth"; import { useProfile, useProfileMutations } from "@/hooks/use-profile"; import { useGlobalDate } from "@/hooks/use-global-date";
+import { useLGList,useLGMutations } from "@/hooks/use-life-graph"; import { lifeGraphService } from "@/services/life-graph.service"; import { useAuth } from "@/hooks/use-auth"; import { useGlobalDate } from "@/hooks/use-global-date";
 import { BibleChapterProgressSummary, BibleReadingPanel } from "@/components/learning/BibleReadingPanel";
 import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { privateMediaService } from "@/services/private-media.service";
@@ -946,10 +946,8 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
   const queryClient=useQueryClient();
   const[sort,setSort]=useState<LearningSort>("used_desc");
   const{user}=useAuth();
-  const{data:profile}=useProfile();
-  const{save:saveProfile}=useProfileMutations({quietSave:true});
-  const steamFamilyPanelHidden=profile?.hidden_features?.["learning.steamFamily"]===true;
   const isGames=mode==="games";
+  const[showSecondaryLibrary,setShowSecondaryLibrary]=useState(false);
   const steamLibraryQuery=useQuery({
     queryKey:["steam","library",user?.id],
     queryFn:()=>requestSteamApi<SteamLibraryResponse>("/api/steam/library"),
@@ -982,10 +980,6 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     };
   }).filter(Boolean) as Array<SteamGame & {learningItemId:string}>;
   const importedSecondaryAppIds=secondarySteamAppIds;
-  const hideSecondaryLibraryPanel=async()=>{
-    await saveProfile.mutateAsync({hidden_features:{...(profile?.hidden_features||{}),"learning.steamFamily":true}});
-    toast.success("Biblioteca adicional oculta. Puedes volver a mostrarla en Perfil → Funciones opcionales.");
-  };
   const[adding,setAdding]=useState(false);
   const[editingId,setEditingId]=useState<string|null>(null);
   const editFormRef=useRef<HTMLDivElement|null>(null);
@@ -1301,7 +1295,12 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         </a>
       </div>
     </div>}
-    {isGames&&!steamFamilyPanelHidden&&<SteamSecondaryLibraryPanel alreadyImportedAppIds={importedSecondaryAppIds} onImportSelected={importSecondarySteamGames} onHide={hideSecondaryLibraryPanel}/>}
+    {isGames&&<div className="flex justify-end">
+      <Button type="button" size="sm" variant="outline" onClick={()=>setShowSecondaryLibrary(value=>!value)}>
+        <Users className="mr-1.5 h-4 w-4"/>{showSecondaryLibrary?"Cerrar importación":"Agregar juegos de Akari"}
+      </Button>
+    </div>}
+    {isGames&&showSecondaryLibrary&&<SteamSecondaryLibraryPanel alreadyImportedAppIds={importedSecondaryAppIds} onImportSelected={importSecondarySteamGames} onClose={()=>setShowSecondaryLibrary(false)}/ >}
 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 className="font-semibold">{isGames?"Mi biblioteca de videojuegos":"Otros aprendizajes"}</h2><p className="text-xs text-muted-foreground">{isGames?"Tus juegos activos, tiempo jugado y progreso de cada historia.":"Cursos, podcasts, videos y certificaciones."}</p></div><div className="flex flex-wrap items-center gap-2">
