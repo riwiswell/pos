@@ -721,81 +721,6 @@ async function handleSteamLibrary(request:Request,env:Env):Promise<Response>{
   return json({error:"No fue posible conectar con Steam en este momento."},502);
  }
 }
-async function handleSteamFamilyLibrary(request:Request,env:Env):Promise<Response>{
- if(request.method!=="POST")return json({error:"Método no permitido"},405);
- const user=await userFromBearer(request,env);
- if(!user)return json({error:"Tu sesión del POS no es válida. Inicia sesión de nuevo."},401);
- if(String(user.email||"").trim().toLowerCase()!==STEAM_SECONDARY_OWNER_EMAIL)return json({error:"La biblioteca familiar está habilitada únicamente para tu usuario de POS."},403);
- let body:any;
- try{
-  const contentLength=Number(request.headers.get("content-length")||0);
-  if(contentLength>12000)return json({error:"El token recibido es demasiado largo."},413);
-  body=await request.json();
- }catch{return json({error:"No se recibió un cuerpo JSON válido."},400);}
- const token=typeof body?.token==="string"?body.token.trim():"";
- if(token.length<100||token.length>10000||token.split(".").length!==3)return json({error:"Pega el valor completo de webapi_token obtenido desde la sesión de Steam."},400);
- let claims:any;
- try{
-  const encoded=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
-  claims=JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,"=")));
- }catch{return json({error:"El webapi_token no tiene un formato JWT válido."},400);}
- const tokenSteamId=String(claims?.sub||"");
- if(tokenSteamId!==STEAM_SECONDARY_PROFILE_ID)return json({error:"El token pertenece a otra cuenta. Inicia sesión en Steam como mcdowell_kurumi y vuelve a obtenerlo."},403);
- if(!Number.isFinite(Number(claims?.exp))||Number(claims.exp)*1000<=Date.now())return json({error:"El token de Steam ya venció. Genera uno nuevo desde la página de Steam."},401);
- const callSteam=async(method:string,params:Record<string,string>)=>{
-  const endpoint=new URL("https://api.steampowered.com/"+method+"/v1/");
-  for(const [key,value] of Object.entries(params))endpoint.searchParams.set(key,value);
-  return fetch(endpoint.toString(),{headers:{Accept:"application/json","User-Agent":"POS-Personal-OS/1.0"},signal:AbortSignal.timeout(15000)});
- };
- try{
-  const familyResponse=await callSteam("IFamilyGroupsService/GetFamilyGroupForUser",{access_token:token,steamid:STEAM_SECONDARY_PROFILE_ID,include_family_group_response:"true"});
-  if(!familyResponse.ok){
-   const invalid=familyResponse.status===401||familyResponse.status===403;
-   return json({error:invalid?"Steam rechazó el token o ya expiró. Genera uno nuevo e inténtalo otra vez.":"Steam no permitió consultar el grupo familiar en este momento."},invalid?401:502);
-  }
-  const familyPayload=await familyResponse.json() as any;
-  const family=familyPayload?.response;
-  const familyGroupId=String(family?.family_groupid||"");
-  if(!familyGroupId||family?.is_not_member_of_any_group)return json({error:"La cuenta mcdowell_kurumi no aparece vinculada a un grupo de Steam Families."},404);
-  const libraryResponse=await callSteam("IFamilyGroupsService/GetSharedLibraryApps",{
-   access_token:token,family_groupid:familyGroupId,include_own:"true",
-   include_excluded:"true",include_free:"true",include_non_games:"false",language:"english"
-  });
-  if(!libraryResponse.ok){
-   const invalid=libraryResponse.status===401||libraryResponse.status===403;
-   return json({error:invalid?"Steam rechazó el token o ya expiró. Genera uno nuevo e inténtalo otra vez.":"Steam no permitió consultar la biblioteca familiar."},invalid?401:502);
-  }
-  const libraryPayload=await libraryResponse.json() as any;
-  const apps=libraryPayload?.response?.apps;
-  if(!Array.isArray(apps))return json({error:"Steam respondió sin una lista de juegos de la familia."},502);
-  const games=apps.map((app:any)=>{
-   const appid=Number(app.appid);
-   const owners=Array.isArray(app.owner_steamids)?app.owner_steamids.map((id:any)=>String(id)):[];
-   const reason=Number(app.exclude_reason)||0;
-   return {
-    appid,name:String(app.name||("Juego "+appid)),
-    playtime_forever:Math.max(0,Number(app.rt_playtime)||0),
-    playtime_disconnected:0,playtime_2weeks:0,
-    rtime_last_played:Math.max(0,Number(app.rt_last_played)||0),
-    img_icon_url:"",steamid:STEAM_SECONDARY_PROFILE_ID,accountLabel:"mcdowell_kurumi",
-    source:owners.includes(STEAM_SECONDARY_PROFILE_ID)?"own":"family",
-    playable:reason===0,
-    exclude_reason:reason===1?"Excluido por el propietario":reason===2?"No elegible para compartir":reason===3?"Restricción regional o DRM":""
-   };
-  }).filter((game:any)=>Number.isSafeInteger(game.appid)&&game.appid>0);
-  games.sort((a:any,b:any)=>a.name.localeCompare(b.name,"es",{sensitivity:"base"}));
-  return new Response(JSON.stringify({
-   steamId:STEAM_SECONDARY_PROFILE_ID,accountLabel:"mcdowell_kurumi",
-   familyName:String(family?.family_group?.name||"Steam Families"),
-   familyMemberCount:Array.isArray(family?.family_group?.members)?family.family_group.members.length:0,
-   game_count:games.length,games,fetched_at:new Date().toISOString()
-  }),{headers:{"content-type":"application/json;charset=utf-8","cache-control":"no-store, private"}});
- }catch(error){
-  console.error("[steam] family library request failed",error instanceof Error?error.message:"unknown error");
-  return json({error:"No fue posible consultar Steam Families en este momento. Intenta de nuevo."},502);
- }
-}
-
 function decodeSteamXml(value:string):string{
  return value
   .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
@@ -951,7 +876,6 @@ async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|
  if(url.pathname==="/api/learning-cover-image")return handleLearningCoverImage(request,ctx);
  if(url.pathname==="/api/learning-cover")return handleLearningCover(request);
  if(url.pathname==="/api/steam/library")return handleSteamLibrary(request,env);
- if(url.pathname==="/api/steam/family-library")return handleSteamFamilyLibrary(request,env);
  if(url.pathname==="/api/steam/achievements")return handleSteamAchievements(request,env);
  if(url.pathname==="/api/chess/profile"&&request.method==="GET"){
   const username="ricardowiswell";
