@@ -1184,7 +1184,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     const queue=steamAchievementAppIdsKey.split(",").map((entry)=>{
       const [steamid,appid]=entry.split(":");
       return {steamid,appid:Number(appid)};
-    }).filter(entry=>/^\\d{17}$/.test(entry.steamid)&&Number.isSafeInteger(entry.appid)&&entry.appid>0);
+    }).filter(entry=>/^\d{17}$/.test(entry.steamid)&&Number.isSafeInteger(entry.appid)&&entry.appid>0);
     const worker=async()=>{
       while(!cancelled){
         const entry=queue.shift();
