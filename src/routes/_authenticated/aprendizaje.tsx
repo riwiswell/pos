@@ -1297,10 +1297,10 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     </div>}
     {isGames&&<div className="flex justify-end">
       <Button type="button" size="sm" variant="outline" onClick={()=>setShowSecondaryLibrary(value=>!value)}>
-        <Users className="mr-1.5 h-4 w-4"/>{showSecondaryLibrary?"Cerrar importación":"Agregar juegos de Akari"}
+        <Plus className="mr-1.5 h-4 w-4"/>{showSecondaryLibrary?"Cerrar importación":"Agregar juegos de Akari"}
       </Button>
     </div>}
-    {isGames&&showSecondaryLibrary&&<SteamSecondaryLibraryPanel alreadyImportedAppIds={importedSecondaryAppIds} onImportSelected={importSecondarySteamGames} onClose={()=>setShowSecondaryLibrary(false)}/ >}
+    {isGames&&showSecondaryLibrary&&<SteamSecondaryLibraryPanel alreadyImportedAppIds={importedSecondaryAppIds} onImportSelected={importSecondarySteamGames} onClose={()=>setShowSecondaryLibrary(false)}/>}
 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 className="font-semibold">{isGames?"Mi biblioteca de videojuegos":"Otros aprendizajes"}</h2><p className="text-xs text-muted-foreground">{isGames?"Tus juegos activos, tiempo jugado y progreso de cada historia.":"Cursos, podcasts, videos y certificaciones."}</p></div><div className="flex flex-wrap items-center gap-2">
