@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, RefreshCw, Search, ShieldCheck, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ExternalLink, RefreshCw, Search, ShieldCheck, Users, Clipboard, FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   requestSteamApi,
-  type SteamFamilyLibraryResponse,
   type SteamGame,
   type SteamLibraryResponse,
 } from "@/components/learning/SteamLibraryPanel";
@@ -13,6 +12,12 @@ type Props = {
   alreadyImportedAppIds: number[];
   onImportSelected: (games: SteamGame[]) => Promise<void>;
 };
+
+const SECONDARY_STEAM_ID = "76561198869346814";
+
+// The code runs inside the authenticated Steam Store page. It exports game
+// metadata only; Steam session cookies and authentication tokens stay in Steam.
+const STEAM_FAMILY_BOOKMARKLET = "javascript:(async()=>{try{\nconst target=\"76561198869346814\";\nif(location.origin!==\"https://store.steampowered.com\")throw Error(\"Abre store.steampowered.com con la sesión de Akari y vuelve a pulsar el marcador.\");\nconst sidValue=window.g_steamID;\nconst sid=typeof sidValue===\"string\"||typeof sidValue===\"bigint\"?String(sidValue):\"\";\nconst label=(document.querySelector(\"#account_pulldown\")?.textContent||\"\").replace(/\\s+/g,\" \").trim();\nif(sid?sid!==target:!/Akari Toussaint/i.test(label))throw Error(\"No pude confirmar que la sesión sea mcdowell_kurumi (Akari Toussaint). No se exportó nada.\");\nconst v=n=>{let a=[];n=BigInt(n);do{let b=Number(n&127n);n>>=7n;if(n)b|=128;a.push(b)}while(n);return a};\nconst tag=(f,w)=>v(BigInt(f*8+w));\nconst vf=(f,n)=>[...tag(f,0),...v(n)];\nconst ff=(f,n)=>{let a=[...tag(f,1)],x=BigInt(n);for(let i=0;i<8;i++){a.push(Number(x&255n));x>>=8n}return a};\nconst sf=(f,s)=>{let b=[...new TextEncoder().encode(s)];return [...tag(f,2),...v(b.length),...b]};\nconst parse=b=>{let i=0;const read=()=>{let n=0n,s=0n;for(let k=0;k<10;k++){if(i>=b.length)throw Error(\"Respuesta Protobuf incompleta.\");let x=b[i++];n|=BigInt(x&127)<<s;if(!(x&128))return n;s+=7n}throw Error(\"Varint inválido.\")};const out=[];while(i<b.length){const t=Number(read()),f=t>>>3,w=t&7;if(!f)throw Error(\"Campo Protobuf inválido.\");if(w===0)out.push({f,w,v:read()});else if(w===1){if(i+8>b.length)throw Error(\"Respuesta incompleta.\");let n=0n;for(let k=0;k<8;k++)n|=BigInt(b[i++])<<BigInt(k*8);out.push({f,w,v:n})}else if(w===2){const len=Number(read());if(!Number.isSafeInteger(len)||len<0||i+len>b.length)throw Error(\"Longitud Protobuf inválida.\");out.push({f,w,v:b.slice(i,i+len)});i+=len}else if(w===5){i+=4;if(i>b.length)throw Error(\"Respuesta incompleta.\")}else throw Error(\"Tipo Protobuf no compatible.\")}return out};\nconst text=f=>f?.w===2?new TextDecoder().decode(f.v):\"\";\nconst b64=b=>btoa(String.fromCharCode(...b));\nconst call=async(method,bytes)=>{const u=new URL(\"/um/FamilyGroups/\"+method+\"/\",location.origin);u.searchParams.set(\"input_protobuf_encoded\",b64(bytes));const r=await fetch(u,{credentials:\"include\",headers:{Accept:\"application/octet-stream\"}});const er=r.headers.get(\"x-eresult\");if(!r.ok||er!==\"1\")throw Error(\"Steam rechazó \"+method+\" (HTTP \"+r.status+\", EResult \"+(er||\"no disponible\")+\"). Comprueba que Akari siga conectada en Steam Store.\");return parse(new Uint8Array(await r.arrayBuffer()))};\nconst family=await call(\"GetFamilyGroupForUser\",[...vf(1,BigInt(target)),...vf(2,1)]);\nconst groupId=family.find(x=>x.f===1&&x.w===0)?.v;\nconst notMember=family.find(x=>x.f===2&&x.w===0)?.v===1n;\nif(!groupId||notMember)throw Error(\"mcdowell_kurumi no aparece en un grupo de Steam Families.\");\nconst groupField=family.find(x=>x.f===8&&x.w===2);\nconst group=groupField?parse(groupField.v):[];\nconst familyName=text(group.find(x=>x.f===1&&x.w===2))||\"Steam Families\";\nconst memberCount=group.filter(x=>x.f===2&&x.w===2).length;\nconst request=[...ff(1,groupId),...vf(2,1),...vf(3,1),...sf(5,\"english\"),...vf(6,10000),...vf(7,0),...ff(8,BigInt(target))];\nconst library=await call(\"GetSharedLibraryApps\",request);\nconst games=library.filter(x=>x.f===1&&x.w===2).map(item=>{\nconst fields=parse(item.v);\nconst appid=Number(fields.find(x=>x.f===1&&x.w===0)?.v||0n);\nconst owners=[];\nfor(const owner of fields.filter(x=>x.f===2&&(x.w===1||x.w===2))){if(owner.w===1)owners.push(owner.v.toString());else for(let i=0;i+8<=owner.v.length;i+=8){let n=0n;for(let k=0;k<8;k++)n|=BigInt(owner.v[i+k])<<BigInt(k*8);owners.push(n.toString())}}\nconst reason=Number(fields.find(x=>x.f===10&&x.w===0)?.v||0n);\nreturn {appid,name:text(fields.find(x=>x.f===6&&x.w===2))||(\"Juego \"+appid),playtime_forever:Number(fields.find(x=>x.f===13&&x.w===0)?.v||0n),playtime_disconnected:0,playtime_2weeks:0,rtime_last_played:Number(fields.find(x=>x.f===12&&x.w===0)?.v||0n),steamid:target,accountLabel:\"mcdowell_kurumi\",source:owners.includes(target)?\"own\":\"family\",playable:reason===0,exclude_reason:reason===0?\"\":(\"Restricción de Steam (código \"+reason+\")\")};\n}).filter(g=>Number.isSafeInteger(g.appid)&&g.appid>0);\ngames.sort((a,b)=>a.name.localeCompare(b.name,\"es\",{sensitivity:\"base\"}));\nif(!games.length)throw Error(\"Steam respondió sin juegos. No se creó ningún archivo.\");\nconst data={steamId:target,accountLabel:\"mcdowell_kurumi\",familyName,familyMemberCount,game_count:games.length,games,fetched_at:new Date().toISOString()};\nconst blob=new Blob([JSON.stringify(data,null,2)],{type:\"application/json\"});\nconst url=URL.createObjectURL(blob);const a=document.createElement(\"a\");a.href=url;a.download=\"steam-families-akari.json\";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);\nalert(\"Exportación lista: \"+games.length+\" juegos de \"+familyName+\". Sube steam-families-akari.json en tu POS. No se exportó ninguna credencial.\");\n}catch(e){alert(\"No se pudo exportar Steam Families: \"+(e?.message||String(e)))}})()";
 
 function steamMinutes(game: SteamGame) {
   return Math.max(0, Number(game.playtime_forever) || 0) + Math.max(0, Number(game.playtime_disconnected) || 0);
@@ -24,6 +29,16 @@ function formatPlaytime(minutes: number) {
   return hours > 0 ? hours + " h " + rest + " min" : rest + " min";
 }
 
+type SteamFamilyExport = {
+  steamId: string;
+  accountLabel?: string;
+  familyName?: string;
+  familyMemberCount?: number;
+  game_count?: number;
+  fetched_at?: string;
+  games: SteamGame[];
+};
+
 export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSelected }: Props) {
   const [games, setGames] = useState<SteamGame[]>([]);
   const [familyGames, setFamilyGames] = useState<SteamGame[] | null>(null);
@@ -32,13 +47,14 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
   const [loading, setLoading] = useState(true);
   const [familyLoading, setFamilyLoading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [familyError, setFamilyError] = useState("");
   const [query, setQuery] = useState("");
-  const [webApiToken, setWebApiToken] = useState("");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [fetchedAt, setFetchedAt] = useState("");
   const [familyFetchedAt, setFamilyFetchedAt] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const imported = useMemo(() => new Set(alreadyImportedAppIds), [alreadyImportedAppIds]);
 
@@ -58,31 +74,55 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
 
   useEffect(() => { void load(); }, [load]);
 
-  const connectFamilyLibrary = async () => {
-    const token = webApiToken.trim();
-    if (!token) {
-      setFamilyError("Pega el valor webapi_token obtenido desde la sesión de Steam de mcdowell_kurumi.");
-      return;
+  const copyBookmarklet = async () => {
+    try {
+      await navigator.clipboard.writeText(STEAM_FAMILY_BOOKMARKLET);
+      setCopied(true);
+      setFamilyError("");
+    } catch {
+      setFamilyError("Chrome no permitió copiar el marcador. Intenta copiar el código desde el botón del navegador.");
     }
-    setWebApiToken("");
+  };
+
+  const loadFamilyExport = async (file?: File) => {
+    if (!file) return;
     setFamilyLoading(true);
     setFamilyError("");
     try {
-      const result = await requestSteamApi<SteamFamilyLibraryResponse>("/api/steam/family-library", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
+      if (file.size > 8 * 1024 * 1024) throw new Error("El archivo supera el límite de 8 MB.");
+      const payload = JSON.parse(await file.text()) as SteamFamilyExport;
+      if (payload?.steamId !== SECONDARY_STEAM_ID || !Array.isArray(payload.games)) {
+        throw new Error("El archivo no corresponde a la biblioteca de mcdowell_kurumi o no tiene un formato válido.");
+      }
+      const cleanGames = payload.games.map((game) => {
+        const appid = Number(game?.appid);
+        const name = String(game?.name || "").trim();
+        if (!Number.isSafeInteger(appid) || appid <= 0 || !name) throw new Error("El archivo contiene un juego con datos inválidos.");
+        return {
+          appid,
+          name,
+          playtime_forever: Math.max(0, Number(game.playtime_forever) || 0),
+          playtime_disconnected: Math.max(0, Number(game.playtime_disconnected) || 0),
+          playtime_2weeks: Math.max(0, Number(game.playtime_2weeks) || 0),
+          rtime_last_played: Math.max(0, Number(game.rtime_last_played) || 0),
+          steamid: SECONDARY_STEAM_ID,
+          accountLabel: "mcdowell_kurumi",
+          source: game.source === "family" ? "family" as const : "own" as const,
+          playable: game.playable !== false,
+          exclude_reason: typeof game.exclude_reason === "string" ? game.exclude_reason.slice(0, 120) : "",
+        } satisfies SteamGame;
       });
-      const library = Array.isArray(result.games) ? result.games : [];
-      setFamilyGames(library);
-      setFamilyName(result.familyName || "Steam Families");
-      setFamilyMemberCount(Number(result.familyMemberCount) || 0);
-      setFamilyFetchedAt(result.fetched_at || new Date().toISOString());
+      if (!cleanGames.length) throw new Error("El archivo no contiene juegos para importar.");
+      setFamilyGames(cleanGames);
+      setFamilyName(String(payload.familyName || "Steam Families").slice(0, 100));
+      setFamilyMemberCount(Math.max(0, Number(payload.familyMemberCount) || 0));
+      setFamilyFetchedAt(String(payload.fetched_at || new Date().toISOString()));
       setSelected(new Set());
     } catch (cause) {
-      setFamilyError(cause instanceof Error ? cause.message : "No se pudo consultar Steam Families.");
+      setFamilyError(cause instanceof Error ? cause.message : "No se pudo leer el archivo exportado por Steam.");
     } finally {
       setFamilyLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
@@ -145,43 +185,36 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
 
       {error && <div className="rounded-xl border border-rose-300/30 bg-rose-950/40 p-3 text-sm text-rose-100">{error}</div>}
 
-      <div className="space-y-2 rounded-xl border border-[#66c0f4]/20 bg-black/15 p-3">
+      <div className="space-y-3 rounded-xl border border-[#66c0f4]/20 bg-black/15 p-3">
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-[#8bd0fa]" />
-          <p className="text-sm font-semibold">Incluir juegos compartidos de Steam Families</p>
+          <p className="text-sm font-semibold">Conectar Steam Families sin compartir credenciales</p>
         </div>
         <p className="text-xs leading-relaxed text-slate-300">
-          Steam ofrece los juegos prestados mediante otra consulta, que requiere un token temporal de la cuenta mcdowell_kurumi.
-          El token se usa únicamente durante esta consulta y POS no lo guarda.
+          Steam ahora consulta las bibliotecas familiares desde una página autenticada de su propia tienda. El POS no puede leer las cookies de Chrome, así que usarás un marcador que ejecuta la consulta dentro de Steam y descarga solamente los datos de los juegos. No se envían contraseñas, cookies ni tokens al POS.
         </p>
         <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-300">
-          <li>Inicia sesión en Steam con la cuenta <strong>mcdowell_kurumi</strong> en el navegador.</li>
-          <li>Abre <a className="text-[#8bd0fa] underline underline-offset-2" href="https://store.steampowered.com/pointssummary/ajaxgetasyncconfig" target="_blank" rel="noreferrer">esta página de Steam</a>.</li>
-          <li>Busca el campo <code className="rounded bg-white/10 px-1 py-0.5">webapi_token</code> y copia solo su valor completo.</li>
-          <li>Pégalo aquí y pulsa «Consultar biblioteca familiar».</li>
+          <li>Pulsa <strong>Copiar código del marcador</strong>.</li>
+          <li>En Chrome, muestra la barra de marcadores con <kbd className="rounded bg-white/10 px-1">Ctrl + Shift + B</kbd>. Haz clic derecho sobre esa barra y elige <strong>Añadir página</strong>.</li>
+          <li>Nómbrala <strong>Exportar Steam Families</strong> y pega el código copiado en el campo URL. Guarda el marcador.</li>
+          <li>Abre la <a className="text-[#8bd0fa] underline underline-offset-2" href="https://store.steampowered.com/" target="_blank" rel="noreferrer">Tienda de Steam</a> donde ya aparece Akari Toussaint y pulsa el marcador. Se descargará <code className="rounded bg-white/10 px-1">steam-families-akari.json</code>.</li>
+          <li>Regresa al POS y carga ese archivo aquí abajo.</li>
         </ol>
-        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={event => { event.preventDefault(); void connectFamilyLibrary(); }}>
-          <Input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={webApiToken}
-            onChange={event => setWebApiToken(event.target.value)}
-            placeholder="Pega aquí el webapi_token de Steam"
-            aria-label="Token temporal de Steam Families"
-            className="min-w-0 border-white/15 bg-white/10 text-white placeholder:text-slate-400"
-            disabled={familyLoading}
-          />
-          <Button type="submit" size="sm" disabled={familyLoading || !webApiToken.trim()} className="shrink-0">
-            {familyLoading ? <><RefreshCw className="mr-1.5 h-4 w-4 animate-spin" />Consultando…</> : "Consultar biblioteca familiar"}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" onClick={() => void copyBookmarklet()}>
+            <Clipboard className="mr-1.5 h-4 w-4" />{copied ? "Código copiado" : "Copiar código del marcador"}
           </Button>
-        </form>
+          <Button type="button" size="sm" variant="outline" className="border-white/25 bg-white/5 text-white hover:bg-white/10" disabled={familyLoading} onClick={() => fileInputRef.current?.click()}>
+            <FileUp className="mr-1.5 h-4 w-4" />{familyLoading ? "Leyendo archivo…" : "Cargar archivo de Steam"}
+          </Button>
+          <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={event => void loadFamilyExport(event.target.files?.[0])} />
+        </div>
         {familyError && <p className="text-xs text-rose-200">{familyError}</p>}
         {familyGames && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
           <span>{familyName} · {familyMemberCount} miembros · {ownCount} propios y {sharedCount} compartidos</span>
-          <span>{familyFetchedAt ? "Consulta: " + new Date(familyFetchedAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" }) : ""}</span>
+          <span>{familyFetchedAt ? "Exportación: " + new Date(familyFetchedAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" }) : ""}</span>
         </div>}
-        <p className="text-[10px] text-slate-400">No compartas ese token por el chat. Se vacía del campo al iniciar la consulta y no se almacena en tu POS.</p>
+        <p className="text-[10px] text-slate-400">El archivo contiene nombres, AppID y tiempos de juego. La sesión de Steam permanece en Chrome; el POS solo recibe el archivo de biblioteca que tú eliges cargar.</p>
       </div>
 
       {!error && visibleGames.length > 0 && <>
@@ -205,6 +238,7 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
                   <span className="block text-[11px] text-slate-400">
                     {isImported ? "Vinculado a tu ficha" : familyGames ? (game.source === "family" ? "Compartido por la familia" : "Propio de mcdowell_kurumi") : "AppID " + game.appid}
                     {game.playable === false ? " · No disponible para jugar" : ""}
+                    {game.exclude_reason ? " · " + game.exclude_reason : ""}
                   </span>
                 </span>
                 <span className="shrink-0 text-right text-xs tabular-nums text-slate-300">{formatPlaytime(steamMinutes(game))}</span>
@@ -228,7 +262,7 @@ export function SteamSecondaryLibraryPanel({ alreadyImportedAppIds, onImportSele
         </div>
         <p className="text-[10px] text-slate-400">Los juegos propios y compartidos se vinculan a tus fichas sin mezclar los tiempos de ambas cuentas.</p>
       </>}
-      {!loading && !error && visibleGames.length === 0 && <p className="rounded-lg bg-white/5 p-3 text-sm text-slate-300">Steam no devolvió juegos propios para esta cuenta. Conecta Steam Families si la cuenta participa en una familia.</p>}
+      {!loading && !error && visibleGames.length === 0 && <p className="rounded-lg bg-white/5 p-3 text-sm text-slate-300">Steam no devolvió juegos propios para esta cuenta. Exporta el catálogo familiar si participa en Steam Families.</p>}
     </section>
   );
 }
