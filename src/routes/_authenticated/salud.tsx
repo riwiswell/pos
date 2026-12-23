@@ -179,7 +179,7 @@ function HydrationCard(){
   finally{setSavingSchedule(false);}
  };
  const saveDailyGoal=async()=>{
-  if(!profile||savingDailyGoal)return;
+  if(savingDailyGoal)return;
   const nextGoal=Number(dailyGoalInput);
   if(!Number.isInteger(nextGoal)||nextGoal<MIN_DAILY_WATER_GOAL_ML||nextGoal>MAX_DAILY_WATER_GOAL_ML){
    toast.error("La meta debe ser un número entero entre 250 y 10.000 ml.");
@@ -187,9 +187,9 @@ function HydrationCard(){
   }
   setSavingDailyGoal(true);
   try{
-   const currentHydration=profile.notification_preferences?.hydration??{};
+   const currentHydration=profile?.notification_preferences?.hydration??{};
    const preferences={
-    ...(profile.notification_preferences||{}),
+    ...(profile?.notification_preferences||{}),
     hydration:{...currentHydration,daily_goal_ml:nextGoal},
    };
    await profileMutations.save.mutateAsync({notification_preferences:preferences});
