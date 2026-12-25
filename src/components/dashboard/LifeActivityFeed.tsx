@@ -1,4 +1,4 @@
-import { Activity, Apple, Bike, BookOpen, BriefcaseBusiness, CalendarCheck2, CheckSquare, Clock3, Droplets, Flag, Footprints, HeartPulse, Link2, NotebookPen, Pill, Repeat2, ShoppingCart, Sparkles, Target, Users, Wallet } from "lucide-react";
+import { Activity, Apple, BookOpen, BriefcaseBusiness, CalendarCheck2, CheckSquare, Clock3, Droplets, Flag, HeartPulse, Link2, NotebookPen, Pill, Repeat2, ShoppingCart, Sparkles, Target, Users, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Habit } from "@/domain/types";
 import { useHabits } from "@/hooks/use-habits";
