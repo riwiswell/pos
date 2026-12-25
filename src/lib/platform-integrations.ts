@@ -644,7 +644,6 @@ async function stravaSync(request: Request, env: Env) {
         .map((activity) => ({
           user_id: user.id,
           activity_id: String(activity.id_str || activity.id),
-          activity_name: String(activity.name || "").slice(0, 200),
           sport_type: String(activity.sport_type || activity.type || "").slice(0, 80),
           start_date_local: String(activity.start_date_local || activity.start_date),
           distance_m: Math.max(0, Number(activity.distance) || 0),
