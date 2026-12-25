@@ -1,4 +1,4 @@
-import { Activity, Apple, BookOpen, BriefcaseBusiness, CalendarCheck2, CheckSquare, Clock3, Droplets, Flag, HeartPulse, Link2, NotebookPen, Pill, Repeat2, ShoppingCart, Sparkles, Target, Users, Wallet } from "lucide-react";
+import { Activity, Apple, Bike, BookOpen, BriefcaseBusiness, CalendarCheck2, CheckSquare, Clock3, Droplets, Flag, Footprints, HeartPulse, Link2, NotebookPen, Pill, Repeat2, ShoppingCart, Sparkles, Target, Users, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Habit } from "@/domain/types";
 import { useHabits } from "@/hooks/use-habits";
@@ -25,6 +25,7 @@ type LifeConnection = {
 
 const DOMAIN: Record<string, { label: string; icon: typeof Activity; tone: string }> = {
   habit_logs: { label: "Hábitos", icon: Target, tone: "text-violet-400 bg-violet-500/10" },
+  sport_activities: { label: "Deportes", icon: Activity, tone: "text-cyan-400 bg-cyan-500/10" },
   routine_logs: { label: "Rutinas", icon: Repeat2, tone: "text-violet-400 bg-violet-500/10" },
   routines: { label: "Rutinas", icon: Repeat2, tone: "text-violet-400 bg-violet-500/10" },
   planner_items: { label: "Agenda", icon: CalendarCheck2, tone: "text-indigo-400 bg-indigo-500/10" },
@@ -188,6 +189,13 @@ function eventDetail(event: LifeEvent, habit?: Habit) {
     }
     return payload.completed === true ? "Marcado como completado" : "Registro de actividad";
   }
+  if (event.entity_type === "sport_activities") {
+    const parts: string[] = [];
+    if (payload.duration_minutes != null) parts.push(`${Number(payload.duration_minutes)} min`);
+    if (payload.distance_km != null) parts.push(`${Number(payload.distance_km).toLocaleString("es-CO")} km`);
+    if (payload.calories_kcal != null) parts.push(`${Number(payload.calories_kcal)} kcal`);
+    return parts.join(" · ") || "Actividad física registrada";
+  }
   if (event.entity_type === "health_metrics") {
     const parts: string[] = [];
     if (payload.water_liters != null) parts.push(`Agua: ${Number(payload.water_liters).toLocaleString("es-CO")} L`);
@@ -215,7 +223,8 @@ function eventDetail(event: LifeEvent, habit?: Habit) {
   if (typeof summary === "string" && summary.trim()) return summary.trim().slice(0, 120);
   return event.event_type === "updated" ? "Registro actualizado" : "Añadido a tu historial";
 }
-function eventTime(value: string) {
+function eventTime(value: string, event?: LifeEvent) {
+  if (event?.entity_type === "sport_activities" && !event.payload?.activity_time) return "Hora no registrada";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Hora no disponible";
   return new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" }).format(date);
@@ -287,7 +296,7 @@ export function LifeActivityFeed({ date, connections, connectionsLoading }: { da
                     <p className="truncate text-xs font-medium">{eventTitle(event, habit)}</p>
                     <p className="truncate text-[10px] text-muted-foreground">{eventDetail(event, habit)}</p>
                   </div>
-                  <time className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{eventTime(event.event_at)}</time>
+                  <time className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{eventTime(event.event_at, event)}</time>
                 </div>
               );
             })
