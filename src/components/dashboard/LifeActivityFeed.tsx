@@ -224,7 +224,7 @@ function eventDetail(event: LifeEvent, habit?: Habit) {
   return event.event_type === "updated" ? "Registro actualizado" : "Añadido a tu historial";
 }
 function eventTime(value: string, event?: LifeEvent) {
-  if (event?.entity_type === "sport_activities" && !event.payload?.activity_time) return "Hora no registrada";
+  if (event?.payload?._date_only === true || (event?.entity_type === "sport_activities" && !event.payload?.activity_time)) return "Hora no registrada";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Hora no disponible";
   return new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" }).format(date);
