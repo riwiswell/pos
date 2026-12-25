@@ -624,7 +624,9 @@ async function stravaSync(request: Request, env: Env) {
       });
       if (!updated.ok) throw new Error("No se pudo guardar la renovación segura del token de Strava.");
     }
-    const apiBase = Date.now() >= Date.UTC(2027, 0, 4) ? "https://api-v3.strava.com" : "https://www.strava.com/api/v3";
+    // Strava makes the new host available on 2027-01-04; the previous host remains
+    // supported until the required migration date of 2027-06-01.
+    const apiBase = Date.now() >= Date.UTC(2027, 0, 4) ? "https://www.api-v3.strava.com" : "https://www.strava.com/api/v3";
     let imported = 0;
     let exhausted = false;
     for (let page = 1; page <= 25; page++) {
@@ -681,10 +683,16 @@ async function disconnectStrava(request: Request, env: Env) {
     try {
       const connection = await readStravaConnection(env, user.id);
       if (connection) {
-        const token = await decryptToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!, connection.access_token_ciphertext);
-        await fetch("https://www.strava.com/oauth/deauthorize", {
-          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ access_token: token }).toString(), signal: AbortSignal.timeout(10000),
+        const refreshToken = await decryptToken(env.STRAVA_TOKEN_ENCRYPTION_KEY!, connection.refresh_token_ciphertext);
+        const basicCredentials = btoa(String(env.STRAVA_CLIENT_ID) + ":" + String(env.STRAVA_CLIENT_SECRET));
+        await fetch("https://www.strava.com/oauth/revoke", {
+          method: "POST",
+          headers: {
+            Authorization: "Basic " + basicCredentials,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({ token: refreshToken, token_type_hint: "refresh_token" }).toString(),
+          signal: AbortSignal.timeout(10000),
         });
       }
     } catch (error) {
