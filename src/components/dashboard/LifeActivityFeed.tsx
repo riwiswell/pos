@@ -361,7 +361,7 @@ export function LifeActivityFeed({ date, connections, connectionsLoading }: { da
                           </span>
                         </div>
                         <time className="shrink-0 pt-0.5 text-right text-[10px] tabular-nums text-muted-foreground">
-                          {eventTime(event.event_at)}
+                          {eventTime(event.event_at, event)}
                         </time>
                       </article>
                     );
