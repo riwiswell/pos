@@ -593,7 +593,8 @@ export function GoalsPage() {
       if (key === "caminar 250 minutos" || key === "recorrer 1 500 km en bicicleta") {
         const isBike = key.startsWith("recorrer");
         const months = isBike ? stravaSummary?.rideByMonth ?? [] : stravaSummary?.walkByMonth ?? [];
-        const counts = new Map(months.map((entry) => [entry.period, entry.amount]));
+        const counts = new Map<string, number>();
+        for (const entry of months) counts.set(entry.period, entry.amount);
         result.set(String(goal.id), {
           meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: makeHistory(counts, "Strava", false) },
           source: "Strava",
