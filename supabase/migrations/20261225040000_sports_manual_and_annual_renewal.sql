@@ -88,6 +88,109 @@ CREATE TRIGGER sport_activities_life_event
 AFTER INSERT OR UPDATE ON public.sport_activities
 FOR EACH ROW EXECUTE FUNCTION public.emit_sport_activity_life_event();
 
+-- Life timeline must use the date the activity happened, not the date the
+-- database row happened to be inserted. Time is left explicitly unknown when
+-- the source stores only a calendar date.
+CREATE OR REPLACE FUNCTION public.normalize_life_event_activity_date()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+DECLARE
+  activity_date date;
+  activity_time time;
+  exact_timestamp timestamptz;
+  date_only boolean := true;
+BEGIN
+  IF COALESCE(NEW.payload->>'_normalized_activity_date', 'false') = 'true' THEN
+    RETURN NEW;
+  END IF;
+
+  CASE NEW.entity_type
+    WHEN 'habit_logs' THEN
+      activity_date := NULLIF(NEW.payload->>'date', '')::date;
+    WHEN 'routine_logs' THEN
+      activity_date := NULLIF(NEW.payload->>'log_date', '')::date;
+    WHEN 'journal_entries' THEN
+      activity_date := NULLIF(NEW.payload->>'entry_date', '')::date;
+      activity_time := NULLIF(NEW.payload->>'entry_time', '')::time;
+      date_only := activity_time IS NULL;
+    WHEN 'health_metrics' THEN
+      activity_date := NULLIF(NEW.payload->>'metric_date', '')::date;
+    WHEN 'work_sessions' THEN
+      activity_date := NULLIF(NEW.payload->>'session_date', '')::date;
+    WHEN 'learning_sessions' THEN
+      activity_date := NULLIF(NEW.payload->>'session_date', '')::date;
+    WHEN 'relationship_interactions' THEN
+      activity_date := NULLIF(NEW.payload->>'interaction_on', '')::date;
+    WHEN 'spiritual_entries' THEN
+      activity_date := NULLIF(NEW.payload->>'entry_date', '')::date;
+    WHEN 'finance_transactions' THEN
+      activity_date := NULLIF(NEW.payload->>'occurred_on', '')::date;
+      activity_time := NULLIF(NEW.payload->>'occurred_time', '')::time;
+      date_only := activity_time IS NULL;
+    WHEN 'nutrition_logs' THEN
+      activity_date := NULLIF(NEW.payload->>'log_date', '')::date;
+    WHEN 'hydration_entries' THEN
+      activity_date := NULLIF(NEW.payload->>'consumed_on', '')::date;
+      activity_time := NULLIF(NEW.payload->>'consumed_at', '')::timestamptz::time;
+      date_only := activity_time IS NULL;
+    WHEN 'medical_appointments' THEN
+      exact_timestamp := NULLIF(NEW.payload->>'appointment_at', '')::timestamptz;
+      date_only := false;
+    WHEN 'sport_activities' THEN
+      activity_date := NULLIF(NEW.payload->>'activity_date', '')::date;
+      activity_time := NULLIF(NEW.payload->>'activity_time', '')::time;
+      date_only := activity_time IS NULL;
+    ELSE
+      RETURN NEW;
+  END CASE;
+
+  IF exact_timestamp IS NOT NULL THEN
+    UPDATE public.life_events
+       SET event_at = exact_timestamp,
+           payload = payload || jsonb_build_object(
+             '_date_only', false,
+             '_normalized_activity_date', true
+           )
+     WHERE id = NEW.id;
+  ELSIF activity_date IS NOT NULL THEN
+    UPDATE public.life_events
+       SET event_at = ((activity_date + COALESCE(activity_time, TIME '12:00:00')) AT TIME ZONE 'America/Bogota'),
+           payload = payload || jsonb_build_object(
+             '_date_only', date_only,
+             '_normalized_activity_date', true
+           )
+     WHERE id = NEW.id;
+  ELSE
+    UPDATE public.life_events
+       SET payload = payload || jsonb_build_object('_normalized_activity_date', true)
+     WHERE id = NEW.id;
+  END IF;
+
+  RETURN NEW;
+END
+$;
+
+REVOKE ALL ON FUNCTION public.normalize_life_event_activity_date() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS life_events_normalize_activity_date ON public.life_events;
+CREATE TRIGGER life_events_normalize_activity_date
+AFTER INSERT OR UPDATE ON public.life_events
+FOR EACH ROW EXECUTE FUNCTION public.normalize_life_event_activity_date();
+
+-- Normalize already-created events too. The function adds an idempotency marker
+-- so the nested UPDATE cannot recurse indefinitely.
+UPDATE public.life_events
+   SET payload = payload
+ WHERE entity_type IN (
+   'habit_logs','routine_logs','journal_entries','health_metrics',
+   'work_sessions','learning_sessions','relationship_interactions',
+   'spiritual_entries','finance_transactions','nutrition_logs',
+   'hydration_entries','medical_appointments','sport_activities'
+ )
+   AND COALESCE(payload->>'_normalized_activity_date', 'false') <> 'true';
+
 -- Historical records from POS_Habitos_Historicos_Preparacion.xlsx.
 -- The workbook contains records only from 2026-01-01 through 2026-07-28.
 -- Exact durations are used only where the habit name explicitly says 10 or 30 min.
