@@ -1,0 +1,40 @@
+# POS · Strava y conexiones externas
+
+## Base de datos
+
+Ejecutar las migraciones en el proyecto POS original `eutrhjvdyrakrxmjemut`, nunca en el proyecto alternativo:
+
+1. `20261225015000_external_platform_connections.sql`
+2. `20261225040000_sports_manual_and_annual_renewal.sql` (ya ejecutada y verificada en la base de producción, según la confirmación del propietario).
+
+La primera crea las tablas privadas para OAuth de Strava y otras conexiones. La segunda crea el historial unificado `sport_activities`, conserva los 49 registros históricos importados y permite registrar actividad manual.
+
+## Secretos del Worker de Cloudflare
+
+Configurar los siguientes secretos en el Worker `pos`:
+
+- `STRAVA_CLIENT_ID`
+- `STRAVA_CLIENT_SECRET`
+- `STRAVA_TOKEN_ENCRYPTION_KEY` — secreto aleatorio, estable y no reutilizable en otro entorno. Cambiarlo impediría descifrar tokens ya almacenados.
+
+El Worker debe conservar las credenciales privadas de Supabase existentes. No poner ningún secreto en el navegador, en Git ni en `wrangler.jsonc`.
+
+## Aplicación Strava
+
+Crear la aplicación en https://www.strava.com/settings/api y establecer el dominio de callback en `pos.riwiswell.workers.dev`. URI exacta:
+
+`https://pos.riwiswell.workers.dev/api/strava/callback`
+
+Strava requiere que la cuenta propietaria/desarrolladora de la aplicación tenga una suscripción activa para crear y usar una aplicación Standard Tier. Los usuarios que conecten su cuenta a POS no necesitan suscribirse individualmente. Las aplicaciones nuevas comienzan en modo de un solo atleta; probar con la cuenta propietaria y solicitar el acceso Standard necesario para otros atletas.
+
+POS solicita lectura de actividades (`activity:read_all`) y no publica ni modifica entrenamientos. Los tokens OAuth se cifran con AES-GCM en el Worker. La sincronización es idempotente: guarda el resumen de Strava y lo refleja en `sport_activities` con un identificador de origen único. Desconectar Strava conserva el historial ya importado.
+
+## Comprobación
+
+Después de configurar los secretos y desplegar:
+
+1. Abrir Vida → Deportes.
+2. Conectar Strava y autorizar el permiso de lectura.
+3. Confirmar el regreso automático a Vida → Deportes.
+4. Sincronizar y comprobar que los recorridos aparecen en el historial con fecha, distancia y duración.
+5. Verificar que el objetivo anual de bicicleta y caminata usa esos registros y que repetir la sincronización no duplica actividades.

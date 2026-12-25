@@ -14,6 +14,7 @@ import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { privateMediaService } from "@/services/private-media.service";
 import { todayISO } from "@/lib/date";
 import { useHabits, useLogsRange } from "@/hooks/use-habits";
+import { usePersonalRecentList } from "@/hooks/use-personal-domains";
 
 const GOAL_META_PREFIX = "pos-goal:v1:";
 type GoalHistory = { period: string; amount: number; note?: string; source?: string };
@@ -245,6 +246,7 @@ export function GoalsPage() {
   const relationshipInteractionsQuery = useLGList("relationship_interactions", "interaction_on");
   const privateGoalHistoryQuery = useLGList("life_goal_private_history_days", "occurred_on");
   const habitsQuery = useHabits(true);
+  const sportActivitiesQuery = usePersonalRecentList<any>("sport_activities", "activity_date", 1000);
   const { date } = useGlobalDate();
   const year = date.slice(0, 4);
   const habitLogsQuery = useLogsRange(year + "-01-01", date, Boolean(date));
@@ -457,6 +459,7 @@ export function GoalsPage() {
     const privateGoalHistory = privateGoalHistoryQuery.data ?? [];
     const habits = habitsQuery.data ?? [];
     const habitLogs = habitLogsQuery.data ?? [];
+    const sportActivities = (sportActivitiesQuery.data ?? []).filter((entry: any) => String(entry.activity_date || "").startsWith(year) && String(entry.activity_date || "") <= date);
     const periods = monthsThrough(year, monthKey);
     const makeHistory = (counts: Map<string, number>, source: string, includeZeros = false) => periods
       .filter((period) => includeZeros || (counts.get(period) ?? 0) > 0)
@@ -590,16 +593,30 @@ export function GoalsPage() {
       }
       if (key === "caminar 250 minutos" || key === "recorrer 1 500 km en bicicleta") {
         const isBike = key.startsWith("recorrer");
+        const activityType = isBike ? "cycling" : "walking";
+        const relevant = sportActivities.filter((activity: any) => activity.sport_type === activityType);
+        const totals = new Map<string, number>();
+        for (const activity of relevant) {
+          const period = String(activity.activity_date).slice(0, 7);
+          const raw = isBike ? activity.distance_km : activity.duration_minutes;
+          // Unknown historical values remain unknown; only measured distances/minutes count.
+          if (raw == null || !Number.isFinite(Number(raw))) continue;
+          totals.set(period, (totals.get(period) ?? 0) + Number(raw));
+        }
+        const knownTotal = [...totals.values()].reduce((sum, amount) => sum + amount, 0);
+        const unknown = relevant.filter((activity: any) => (isBike ? activity.distance_km : activity.duration_minutes) == null).length;
         result.set(String(goal.id), {
-          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: [] },
-          source: "Integración Strava · segunda fase",
-          note: "La conexión automática con Strava se incorporará en una segunda fase. Por ahora no se estiman ni se inventan kilómetros o minutos.",
+          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: makeHistory(totals, "Deportes → Registro manual / Strava") },
+          source: "Deportes → Registro manual / Strava",
+          note: isBike
+            ? relevant.length + " actividades de bicicleta; " + knownTotal.toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " km medidos. No se estiman distancias que no fueron registradas." + (unknown ? " " + unknown + " sesiones no tenían distancia." : "")
+            : relevant.length + " caminatas; " + knownTotal.toLocaleString("es-CO", { maximumFractionDigits: 0 }) + " minutos con duración conocida. No se estiman minutos que no fueron registrados." + (unknown ? " " + unknown + " caminatas no tenían duración." : ""),
         });
         continue;
       }
     }
     return result;
-  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, year, date, monthKey]);
+  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, sportActivitiesQuery.data, year, date, monthKey]);
   const goalMeta = (goal: any) => derivedByGoal.get(String(goal.id))?.meta ?? readGoalMeta(goal);
   const sourceManagedGoal = (goal: any) => {
     const key = normalizeGoalText(goal.title);
@@ -864,6 +881,7 @@ export function DreamMapPage() {
   const [editing, setEditing] = useState<any>(null);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [targetDate, setTargetDate] = useState(`${date.slice(0,4)}-12-31`);
   const [photos, setPhotos] = useState<string[]>([]);
   const [uploadedDuringEdit, setUploadedDuringEdit] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -877,11 +895,12 @@ export function DreamMapPage() {
     if (removeNew && uploadedDuringEdit.length) {
       await Promise.all(uploadedDuringEdit.map((path) => privateMediaService.removePhoto(path).catch(() => undefined)));
     }
-    setEditing(null); setTitle(""); setContent(""); setPhotos([]); setUploadedDuringEdit([]);
+    setEditing(null); setTitle(""); setContent(""); setTargetDate(`${date.slice(0,4)}-12-31`); setPhotos([]); setUploadedDuringEdit([]);
     if (inputRef.current) inputRef.current.value = "";
   };
   const beginEdit = (dream: any) => {
     setEditing(dream); setTitle(dream.title || ""); setContent(dream.content || "");
+    setTargetDate(dream.target_date || `${dream.dream_year ?? String(dream.entry_date).slice(0,4)}-12-31`);
     setPhotos(Array.isArray(dream.photos) ? [...dream.photos] : []); setUploadedDuringEdit([]);
   };
   const uploadImages = async (files: FileList | null) => {
@@ -906,7 +925,7 @@ export function DreamMapPage() {
       toast.error("Añade una frase, una descripción o una imagen.");
       return;
     }
-    const patch = { type: "dream", title: title.trim() || null, content: content || "", entry_date: editing?.entry_date || date, photos, items: [] };
+    const patch = { type: "dream", title: title.trim() || null, content: content || "", entry_date: editing?.entry_date || date, target_date: targetDate || null, dream_status: editing?.dream_status ?? "active", completed_at: editing?.completed_at ?? null, dream_year: Number((targetDate || date).slice(0,4)), photos, items: [] };
     try {
       if (editing) {
         await m.update.mutateAsync({ id: editing.id, patch });
@@ -921,14 +940,13 @@ export function DreamMapPage() {
       // Keep the text and image references in place so the user can retry.
     }
   };
-  const removeDream = async (dream: any) => {
-    if (!window.confirm("¿Eliminar este sueño y sus imágenes?")) return;
+  const toggleDreamStatus = async (dream: any) => {
+    const completed = dream.dream_status !== "completed";
     try {
-      await m.remove.mutateAsync(dream.id);
-      await Promise.all((Array.isArray(dream.photos) ? dream.photos : []).map((path: string) => privateMediaService.removePhoto(path).catch(() => undefined)));
-      toast.success("Sueño eliminado.");
+      await m.update.mutateAsync({ id: dream.id, patch: { dream_status: completed ? "completed" : "active", completed_at: completed ? new Date().toISOString() : null } });
+      toast.success(completed ? "Meta marcada como cumplida. Queda en tu historial." : "Meta reabierta y conservada en el mapa.");
     } catch {
-      // Keep the entry if the delete failed.
+      // The dream remains visible if the update fails.
     }
   };
 
@@ -939,7 +957,7 @@ export function DreamMapPage() {
         <div className="relative">
           <p className="text-xs font-semibold uppercase tracking-[.22em] text-pink-200">Tu visión para el año</p>
           <h2 className="mt-1 text-2xl font-semibold">Mapa de Sueños</h2>
-          <p className="mt-2 max-w-2xl text-sm text-white/85">Guarda fotografías, lugares, objetos, frases e ideas que te recuerden por qué quieres avanzar. Este espacio es tuyo: puedes editarlo, completarlo y cambiarlo con el tiempo.</p>
+          <p className="mt-2 max-w-2xl text-sm text-white/85">Guarda objetivos, fotografías, lugares e ideas con una fecha objetivo. Al pasar la fecha, una meta no cumplida pasa a “En deuda”, como el diezmo: sigue visible hasta que la completes. Los ciclos anuales se separan, pero nunca se borran los sueños anteriores.</p>
         </div>
       </section>
 
@@ -948,7 +966,8 @@ export function DreamMapPage() {
           <div><h3 className="font-semibold">{editing ? "Editar sueño" : "Añadir al mapa"}</h3><p className="text-xs text-muted-foreground">Una foto, una frase o una idea pueden convertirse en una meta.</p></div>
           {editing && <Button size="sm" variant="ghost" onClick={() => void reset()}><X className="mr-1 h-4 w-4" /> Cancelar</Button>}
         </div>
-        <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Título o frase que te inspire…" />
+        <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Objetivo o sueño que quieres alcanzar…" />
+        <label className="block text-xs text-muted-foreground">Fecha objetivo<Input className="mt-1" type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} /></label>
         <RichTextEditor value={content} onChange={setContent} placeholder="¿Qué sueñas? ¿Por qué lo quieres? ¿Cómo te gustaría sentirte al lograrlo?" />
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" disabled={uploading} onClick={() => inputRef.current?.click()}><ImagePlus className="mr-1 h-4 w-4" /> {uploading ? "Subiendo…" : "Añadir fotos"}</Button>
@@ -976,9 +995,11 @@ export function DreamMapPage() {
             })}
           </div>}
           <div className="space-y-2 p-4">
-            <div className="flex items-start gap-2"><h3 className="min-w-0 flex-1 font-semibold">{dream.title || "Sueño sin título"}</h3><Button size="icon" variant="ghost" aria-label="Editar sueño" onClick={() => beginEdit(dream)}><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" aria-label="Eliminar sueño" onClick={() => void removeDream(dream)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>
+            <div className="flex items-start gap-2"><h3 className="min-w-0 flex-1 font-semibold">{dream.title || "Sueño sin título"}</h3><Button size="icon" variant="ghost" aria-label="Editar meta" onClick={() => beginEdit(dream)}><Pencil className="h-4 w-4" /></Button></div>
+            <div className="flex flex-wrap items-center gap-2 text-[10px]"><span className={"rounded-full px-2 py-1 " + (dream.dream_status === "completed" ? "bg-emerald-500/10 text-emerald-600" : dream.target_date && dream.target_date < date ? "bg-amber-500/10 text-amber-600" : "bg-primary/10 text-primary")}>{dream.dream_status === "completed" ? "Cumplido" : dream.target_date && dream.target_date < date ? "En deuda" : "En curso"}</span><span className="text-muted-foreground">Año: {dream.dream_year ?? String(dream.entry_date).slice(0,4)}</span><span className="text-muted-foreground">Objetivo: {dream.target_date || "Sin fecha"}</span></div>
             <SafeRichText html={dream.content} className="prose prose-sm max-w-none dark:prose-invert" />
-            <p className="text-[10px] text-muted-foreground">{dream.entry_date}</p>
+            <p className="text-[10px] text-muted-foreground">Añadido: {dream.entry_date}</p>
+            <Button size="sm" variant="outline" className="w-full" onClick={() => void toggleDreamStatus(dream)}>{dream.dream_status === "completed" ? "Reabrir meta" : "Marcar como cumplido"}</Button>
           </div>
         </article>)}
       </div>
