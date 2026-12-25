@@ -82,6 +82,16 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const todayCardRef = useRef<HTMLElement | null>(null);
   const autoScrolledCycleId = useRef<string | null>(null);
   const attemptedAnnualYear = useRef<number | null>(null);
+  const [currentYear, setCurrentYear] = useState(() => Number(todayISO().slice(0, 4)));
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setCurrentYear((previous) => {
+        const next = Number(todayISO().slice(0, 4));
+        return next === previous ? previous : next;
+      });
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const cyclesQuery = useQuery({
     queryKey: ["bible-reading-cycles", learningItemId],
@@ -105,7 +115,6 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
     enabled: Boolean(user?.id),
   });
   const preferredMode = preferenceQuery.data?.mode ?? "annual_plan";
-  const currentYear = Number(todayISO().slice(0, 4));
   const activeCycle = (cyclesQuery.data ?? []).find((cycle) =>
     cycle.status === "active" &&
     (preferredMode === "free"
@@ -409,7 +418,6 @@ export function BibleChapterProgressSummary({ learningItemId }: { learningItemId
     },
     enabled: Boolean(user?.id && learningItemId),
   });
-  const currentYear = Number(todayISO().slice(0, 4));
   const activeCycle = (cyclesQuery.data ?? []).find((cycle) => cycle.status === "active" && (cycle.mode !== "annual_plan" || Number(cycle.cycle_year ?? cycle.start_date.slice(0, 4)) === currentYear)) ?? null;
   const latestCycle = (cyclesQuery.data ?? [])[0] ?? null;
   const cycle = activeCycle ?? latestCycle;
