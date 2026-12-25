@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/common/States";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useGlobalDate } from "@/hooks/use-global-date";
+import { StravaActivityPanel } from "@/components/integrations/StravaActivityPanel";
 
 const db = supabase as any;
 
@@ -173,6 +174,8 @@ export function SportActivitiesPanel() {
             : "Las cifras se calculan a partir de actividades registradas en POS."}
         </div>
       </section>
+
+      <StravaActivityPanel year={year} />
 
       <section className="glass space-y-3 rounded-2xl p-4">
         <div>
