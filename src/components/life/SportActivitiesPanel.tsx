@@ -44,7 +44,13 @@ function localDateLabel(value: string) {
   }).format(new Date(value + "T12:00:00"));
 }
 
-function numberOrNull(value: string) {
+function integerOrNull(value: string) {
+  if (!value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function decimalOrNull(value: string) {
   if (!value.trim()) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
@@ -92,9 +98,9 @@ export function SportActivitiesPanel() {
         activity_time: activityTime || null,
         sport_type: sportType,
         activity_name: activityName.trim(),
-        duration_minutes: numberOrNull(duration),
-        distance_km: numberOrNull(distance),
-        calories_kcal: numberOrNull(calories),
+        duration_minutes: integerOrNull(duration),
+        distance_km: decimalOrNull(distance),
+        calories_kcal: integerOrNull(calories),
         notes: notes.trim() || null,
         source: "manual",
       });
@@ -202,7 +208,7 @@ export function SportActivitiesPanel() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="sport-distance">Distancia (km)</Label>
-            <Input id="sport-distance" type="number" min="0" step="0.01" inputMode="decimal" value={distance} onChange={(event) => setDistance(event.target.value)} placeholder="Ej. 4,5" />
+            <Input id="sport-distance" type="number" min="0" step="0.01" inputMode="decimal" value={distance} onChange={(event) => setDistance(event.target.value)} placeholder="Ej. 4.5" />
           </div>
           <div className="space-y-1">
             <Label htmlFor="sport-calories">Calorías (opcional)</Label>
