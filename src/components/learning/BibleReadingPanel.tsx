@@ -408,6 +408,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
 /** Compact chapter-level summary reused by the Bible card in the library. */
 export function BibleChapterProgressSummary({ learningItemId }: { learningItemId: string }) {
   const { user } = useAuth();
+  const currentYear = Number(todayISO().slice(0, 4));
   const cyclesQuery = useQuery({
     queryKey: ["bible-reading-cycles", learningItemId],
     queryFn: async () => {
