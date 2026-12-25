@@ -31,6 +31,7 @@ FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 ALTER TABLE public.sport_activities ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.sport_activities FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sport_activities TO authenticated;
+GRANT ALL ON TABLE public.sport_activities TO service_role;
 
 DROP POLICY IF EXISTS sport_activities_select_own ON public.sport_activities;
 DROP POLICY IF EXISTS sport_activities_insert_own ON public.sport_activities;
