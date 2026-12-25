@@ -134,7 +134,7 @@ BEGIN
       activity_date := NULLIF(NEW.payload->>'log_date', '')::date;
     WHEN 'hydration_entries' THEN
       activity_date := NULLIF(NEW.payload->>'consumed_on', '')::date;
-      activity_time := NULLIF(NEW.payload->>'consumed_at', '')::timestamptz::time;
+      activity_time := (NULLIF(NEW.payload->>'consumed_at', '')::timestamptz AT TIME ZONE 'America/Bogota')::time;
       date_only := activity_time IS NULL;
     WHEN 'medical_appointments' THEN
       exact_timestamp := NULLIF(NEW.payload->>'appointment_at', '')::timestamptz;
