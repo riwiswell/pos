@@ -21,6 +21,7 @@ type Cycle = {
   start_date: string;
   status: "active" | "completed" | "paused";
   completed_at: string | null;
+  cycle_year: number | null;
 };
 type DayProgress = {
   id: string;
@@ -80,6 +81,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const [note, setNote] = useState("");
   const todayCardRef = useRef<HTMLElement | null>(null);
   const autoScrolledCycleId = useRef<string | null>(null);
+  const attemptedAnnualYear = useRef<number | null>(null);
 
   const cyclesQuery = useQuery({
     queryKey: ["bible-reading-cycles", learningItemId],
@@ -103,7 +105,13 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
     enabled: Boolean(user?.id),
   });
   const preferredMode = preferenceQuery.data?.mode ?? "annual_plan";
-  const activeCycle = (cyclesQuery.data ?? []).find((cycle) => cycle.status === "active") ?? null;
+  const currentYear = Number(todayISO().slice(0, 4));
+  const activeCycle = (cyclesQuery.data ?? []).find((cycle) =>
+    cycle.status === "active" &&
+    (preferredMode === "free"
+      ? cycle.mode === "free"
+      : cycle.mode === "annual_plan" && Number(cycle.cycle_year ?? cycle.start_date.slice(0, 4)) === currentYear)
+  ) ?? null;
   const latestCycle = (cyclesQuery.data ?? [])[0] ?? null;
 
   const progressQuery = useQuery({
@@ -140,18 +148,45 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       const { error: pauseError } = await db.from("bible_reading_cycles")
         .update({ status: "paused" }).eq("user_id", user.id).eq("learning_item_id", learningItemId).eq("status", "active");
       if (pauseError) throw pauseError;
-      const { data, error } = await db.from("bible_reading_cycles").insert({
-        user_id: user.id, learning_item_id: learningItemId, mode, start_date: todayISO(), status: "active",
-      }).select("*").single();
-      if (error) throw error;
+
+      let cycle: Cycle;
+      if (mode === "annual_plan") {
+        const { data: existing, error: existingError } = await db.from("bible_reading_cycles")
+          .select("*").eq("user_id", user.id).eq("learning_item_id", learningItemId)
+          .eq("mode", "annual_plan").eq("cycle_year", currentYear).maybeSingle();
+        if (existingError) throw existingError;
+        if (existing?.status === "completed") {
+          throw new Error("El plan de este año ya está completo. El siguiente ciclo se abrirá el 1 de enero.");
+        }
+        if (existing) {
+          const { data, error } = await db.from("bible_reading_cycles")
+            .update({ status: "active" }).eq("id", existing.id).select("*").single();
+          if (error) throw error;
+          cycle = data as Cycle;
+        } else {
+          const { data, error } = await db.from("bible_reading_cycles").insert({
+            user_id: user.id, learning_item_id: learningItemId, mode,
+            start_date: `${currentYear}-01-01`, cycle_year: currentYear, status: "active",
+          }).select("*").single();
+          if (error) throw error;
+          cycle = data as Cycle;
+        }
+      } else {
+        const { data, error } = await db.from("bible_reading_cycles").insert({
+          user_id: user.id, learning_item_id: learningItemId, mode,
+          start_date: todayISO(), cycle_year: null, status: "active",
+        }).select("*").single();
+        if (error) throw error;
+        cycle = data as Cycle;
+      }
       const { error: preferenceError } = await db.from("bible_reading_preferences")
         .upsert({ user_id: user.id, mode }, { onConflict: "user_id" });
       if (preferenceError) throw preferenceError;
-      return data as Cycle;
+      return cycle;
     },
     onSuccess: (cycle) => {
       void queryClient.invalidateQueries({ queryKey: ["bible-reading-cycles", learningItemId] });
-      toast.success(cycle.mode === "annual_plan" ? "Plan anual activado. ¡Vamos día a día!" : "Lectura libre activada.");
+      toast.success(cycle.mode === "annual_plan" ? "Plan anual de este año activado. El historial anterior se conserva." : "Lectura libre activada.");
     },
     onError: (error) => toast.error(message(error)),
   });
@@ -192,20 +227,33 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
     onError: (error) => toast.error(message(error)),
   });
 
-  // La preferencia inicial de la base de datos es el plan anual.
-  // Solo se crea automáticamente el primer ciclo; nunca se reinicia un historial existente.
+  // Cada año calendario tiene su propio ciclo. Se crea al abrir el plan
+  // por primera vez en el año; los ciclos y avances anteriores nunca se borran.
   useEffect(() => {
-    if (!user?.id || !cyclesQuery.isSuccess || !preferenceQuery.isSuccess) return;
-    if ((cyclesQuery.data ?? []).length > 0 || preferredMode !== "annual_plan") return;
-    if (!createCycle.isPending && !createCycle.isSuccess) createCycle.mutate("annual_plan");
+    if (!user?.id || !cyclesQuery.isSuccess || !preferenceQuery.isSuccess || preferredMode !== "annual_plan") return;
+    const yearExists = (cyclesQuery.data ?? []).some((cycle) =>
+      cycle.mode === "annual_plan" && Number(cycle.cycle_year ?? cycle.start_date.slice(0, 4)) === currentYear
+    );
+    if (!yearExists && attemptedAnnualYear.current !== currentYear) {
+      attemptedAnnualYear.current = currentYear;
+      createCycle.mutate("annual_plan");
+    } else {
+      const currentYearCycle = (cyclesQuery.data ?? []).find((cycle) =>
+        cycle.mode === "annual_plan" && Number(cycle.cycle_year ?? cycle.start_date.slice(0, 4)) === currentYear
+      );
+      if (currentYearCycle?.status === "paused" && !activeCycle && attemptedAnnualYear.current !== currentYear) {
+        attemptedAnnualYear.current = currentYear;
+        createCycle.mutate("annual_plan");
+      }
+    }
   }, [
     user?.id,
     cyclesQuery.isSuccess,
     cyclesQuery.data?.length,
     preferenceQuery.isSuccess,
     preferredMode,
-    createCycle.isPending,
-    createCycle.isSuccess,
+    currentYear,
+    activeCycle?.id,
   ]);
 
   const addFreeReading = useMutation({
