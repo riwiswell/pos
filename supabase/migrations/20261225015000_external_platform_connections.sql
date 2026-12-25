@@ -50,7 +50,6 @@ create table if not exists public.strava_activities (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   activity_id text not null,
-  activity_name text not null default '',
   sport_type text not null,
   start_date_local timestamptz not null,
   distance_m double precision not null default 0 check (distance_m >= 0),
