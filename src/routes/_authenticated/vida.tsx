@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { createFileRoute } from "@tanstack/react-router";
-import { Activity, CheckSquare,Flag,ListTodo,Plus,Trash2,GitBranch,Sparkles } from "lucide-react";
+import { Activity, Bike, CheckSquare, Flag, ListTodo, Plus, Trash2, GitBranch, Sparkles, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button"; import { Input } from "@/components/ui/input"; import { Label } from "@/components/ui/label";
 import { GlobalDateHeader } from "@/components/common/GlobalDateHeader"; import { ErrorState } from "@/components/common/States"; import { HelpTip } from "@/components/common/HelpTip"; import { RichTextEditor } from "@/components/common/RichTextEditor";
 import { useGlobalDate } from "@/hooks/use-global-date"; import { useLGList,useLGMutations } from "@/hooks/use-life-graph"; import { useAuth } from "@/hooks/use-auth";
 import { useHabits } from "@/hooks/use-habits";
 import { usePersonalRecentList } from "@/hooks/use-personal-domains";
 import { GoalsPage, DreamMapPage } from "@/components/life/GoalsAndDreams";
+import { SportActivitiesPanel } from "@/components/life/SportActivitiesPanel";
+import { LifeActivityFeed } from "@/components/dashboard/LifeActivityFeed";
 import { HabitsPage } from "@/routes/_authenticated/habitos";
 export const Route=createFileRoute("/_authenticated/vida")({component:LifePage});
-type Tab="goals"|"dreams"|"routines"|"checklists"|"bucket"|"connections"|"habitos";
-function LifePage(){const[tab,setTab]=useState<Tab>(()=>{if(typeof window==="undefined")return "goals";const requested=new URLSearchParams(window.location.search).get("tab");return ["goals","dreams","routines","checklists","bucket","connections","habitos"].includes(requested??"")?(requested as Tab):"goals";});const selectTab=(next:Tab)=>{setTab(next);if(typeof window!=="undefined"){const url=new URL(window.location.href);url.searchParams.set("tab",next);window.history.replaceState(window.history.state,"",url.toString());}};return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Vida <HelpTip helpKey="life" /></h1><p className="text-sm text-muted-foreground">Objetivos, Mapa de Sueños, rutinas, experiencias y conexiones entre tus áreas.</p></div><div className="flex flex-wrap gap-1.5">{([["goals","Metas",Flag],["habitos","Hábitos",Activity],["dreams","Mapa de Sueños",Sparkles],["routines","Rutinas",ListTodo],["checklists","Checklists",CheckSquare],["bucket","Bucket List",Flag],["connections","Conexiones",GitBranch]] as const).map(([id,label,I])=><button key={id} type="button" onClick={()=>selectTab(id)} className={"rounded-full border px-3 py-1.5 text-xs "+(tab===id?"border-primary bg-primary/10":"border-border") }><I className="mr-1 inline h-3.5 w-3.5"/>{label}</button>)}</div>{tab==="habitos"?<HabitsPage embedded/>:tab==="goals"?<GoalsPage/>:tab==="dreams"?<DreamMapPage/>:tab==="routines"?<Routines/>:tab==="checklists"?<Checklists/>:tab==="connections"?<Connections/>:<Bucket/>}</div>}
+type Tab="goals"|"dreams"|"routines"|"checklists"|"bucket"|"connections"|"habitos"|"sports";
+function LifePage(){const {date}=useGlobalDate();const links=useLGList("life_links");const[tab,setTab]=useState<Tab>(()=>{if(typeof window==="undefined")return "goals";const requested=new URLSearchParams(window.location.search).get("tab");return ["goals","dreams","routines","checklists","bucket","connections","habitos","sports"].includes(requested??"")?(requested as Tab):"goals";});const selectTab=(next:Tab)=>{setTab(next);if(typeof window!=="undefined"){const url=new URL(window.location.href);url.searchParams.set("tab",next);window.history.replaceState(window.history.state,"",url.toString());}};return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Vida <HelpTip helpKey="life" /></h1><p className="text-sm text-muted-foreground">Objetivos, Mapa de Sueños, rutinas, experiencias y conexiones entre tus áreas.</p></div><LifeActivityFeed date={date} connections={links.data??[]} connectionsLoading={links.isLoading}/><div className="flex flex-wrap gap-1.5">{([["goals","Metas",Flag],["habitos","Hábitos",Activity],["sports","Deportes",Bike],["dreams","Mapa de Sueños",Sparkles],["routines","Rutinas",ListTodo],["checklists","Checklists",CheckSquare],["bucket","Bucket List",Flag],["connections","Conexiones",GitBranch]] as const).map(([id,label,I])=><button key={id} type="button" onClick={()=>selectTab(id)} className={"rounded-full border px-3 py-1.5 text-xs "+(tab===id?"border-primary bg-primary/10":"border-border") }><I className="mr-1 inline h-3.5 w-3.5"/>{label}</button>)}</div>{tab==="habitos"?<HabitsPage embedded/>:tab==="goals"?<GoalsPage/>:tab==="dreams"?<DreamMapPage/>:tab==="routines"?<Routines/>:tab==="checklists"?<Checklists/>:tab==="connections"?<Connections/>:tab==="sports"?<SportActivitiesPanel/>:<Bucket/>}</div>}
 
 function Connections(){
  const goals=useLGList("life_goals");
@@ -140,6 +142,147 @@ function Connections(){
  </div>;
 }
 
-function Routines(){const q=useLGList("routines");const logs=useLGList("routine_logs","log_date");const m=useLGMutations("routines");const lm=useLGMutations("routine_logs");const{date}=useGlobalDate();const{user}=useAuth();const[title,setTitle]=useState(""),[freq,setFreq]=useState("daily"),[notes,setNotes]=useState("");const logByRoutine=useMemo(()=>new Map((logs.data||[]).filter((entry:any)=>entry.log_date===date).map((entry:any)=>[entry.routine_id,entry])),[logs.data,date]);return <section className="glass space-y-3 rounded-2xl p-4"><h2 className="font-semibold">Rutinas</h2>{(q.isError||logs.isError)&&<ErrorState message={q.error instanceof Error?q.error.message:logs.error instanceof Error?logs.error.message:"No se pudieron cargar las rutinas y su historial."}/>}<div className="grid gap-2 sm:grid-cols-[1fr_160px_auto]"><Input placeholder="Rutina" value={title} onChange={e=>setTitle(e.target.value)}/><select className="h-10 rounded-md border bg-background px-3" value={freq} onChange={e=>setFreq(e.target.value)}><option value="daily">Diaria</option><option value="weekly">Semanal</option><option value="custom">Personalizada</option></select><Button disabled={!title.trim()} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),frequency_rule:freq,notes:notes||null}).then(()=>{setTitle("");setNotes("")})}><Plus className="mr-1 h-4 w-4"/>Agregar</Button></div><RichTextEditor value={notes} onChange={setNotes} placeholder="Qué incluye esta rutina…"/>{(q.data??[]).map((x:any)=><div key={x.id} className="flex items-center gap-2 rounded-xl border p-3"><button type="button" className={"rounded-full border px-3 py-1 text-xs "+(logByRoutine.get(x.id)?.completed?"border-primary bg-primary/10 text-primary":"")} onClick={()=>{const entry:any=logByRoutine.get(x.id);if(entry){void lm.update.mutate({id:entry.id,patch:{completed:!entry.completed}})}else{void lm.create.mutate({user_id:user?.id,routine_id:x.id,log_date:date,completed:true})}}}>{logByRoutine.get(x.id)?.completed?"Completada hoy":"Marcar hoy"}</button><p className="min-w-0 flex-1"><span className="font-medium">{x.title}</span><span className="ml-2 text-xs text-muted-foreground">{x.frequency_rule}</span></p><Button size="icon" variant="ghost" onClick={()=>void m.remove.mutateAsync(x.id)}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>)}</section>}
-function Checklists(){const q=useLGList("checklists");const m=useLGMutations("checklists");const{user}=useAuth();const[title,setTitle]=useState(""),[notes,setNotes]=useState("");return <section className="glass space-y-3 rounded-2xl p-4"><h2 className="font-semibold">Checklists</h2>{q.isError&&<ErrorState message={q.error instanceof Error?q.error.message:"No se pudieron cargar las listas de verificación."}/>}<div className="flex gap-2"><Input className="flex-1" placeholder="Nombre de checklist" value={title} onChange={e=>setTitle(e.target.value)}/><Button disabled={!title.trim()} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),notes:notes||null}).then(()=>{setTitle("");setNotes("")})}><Plus className="mr-1 h-4 w-4"/>Crear</Button></div><RichTextEditor value={notes} onChange={setNotes} placeholder="Contexto o instrucciones…"/>{(q.data??[]).map((x:any)=><div key={x.id} className="flex items-center gap-2 rounded-xl border p-3"><CheckSquare className="h-4 w-4"/><span className="flex-1 font-medium">{x.title}</span><Button size="icon" variant="ghost" onClick={()=>void m.remove.mutateAsync(x.id)}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>)}</section>}
-function Bucket(){const q=useLGList("bucket_list");const m=useLGMutations("bucket_list");const{user}=useAuth();const[title,setTitle]=useState(""),[date,setDate]=useState(""),[notes,setNotes]=useState("");return <section className="glass space-y-3 rounded-2xl p-4"><h2 className="font-semibold">Bucket List</h2>{q.isError&&<ErrorState message={q.error instanceof Error?q.error.message:"No se pudo cargar la lista de experiencias."}/>}<div className="grid gap-2 sm:grid-cols-[1fr_160px_auto]"><Input placeholder="Quiero hacer / vivir…" value={title} onChange={e=>setTitle(e.target.value)}/><Input type="date" value={date} onChange={e=>setDate(e.target.value)}/><Button disabled={!title.trim()} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),target_date:date||null,notes:notes||null}).then(()=>{setTitle("");setDate("");setNotes("")})}><Plus className="mr-1 h-4 w-4"/>Agregar</Button></div><RichTextEditor value={notes} onChange={setNotes} placeholder="Por qué importa, preparación, recuerdos…"/>{(q.data??[]).map((x:any)=><div key={x.id} className="flex items-center gap-2 rounded-xl border p-3"><span className="flex-1"><span className="font-medium">{x.title}</span>{x.target_date&&<span className="ml-2 text-xs text-muted-foreground">{x.target_date}</span>}</span><Button size="icon" variant="ghost" onClick={()=>void m.remove.mutateAsync(x.id)}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>)}</section>}
+function Routines(){
+ const q=useLGList("routines");
+ const logs=useLGList("routine_logs","log_date");
+ const m=useLGMutations("routines");
+ const lm=useLGMutations("routine_logs");
+ const {date}=useGlobalDate();
+ const {user}=useAuth();
+ const [title,setTitle]=useState("");
+ const [freq,setFreq]=useState("daily");
+ const [notes,setNotes]=useState("");
+ const logByRoutine=useMemo(
+  ()=>new Map((logs.data||[]).filter((entry:any)=>entry.log_date===date).map((entry:any)=>[entry.routine_id,entry])),
+  [logs.data,date]
+ );
+ const activeRoutines=(q.data??[]).filter((item:any)=>item.active!==false);
+ const archivedRoutines=(q.data??[]).filter((item:any)=>item.active===false);
+ return <section className="glass space-y-3 rounded-2xl p-4">
+  <div>
+   <h2 className="font-semibold">Rutinas</h2>
+   <p className="mt-1 text-sm text-muted-foreground">Para acciones que se repiten: una rutina es una secuencia o práctica habitual. Cada día puedes marcar si la cumpliste; el historial conserva las fechas.</p>
+   <p className="mt-1 text-xs text-muted-foreground">Fecha que estás registrando: {date}</p>
+  </div>
+  {(q.isError||logs.isError)&&<ErrorState message={q.error instanceof Error?q.error.message:logs.error instanceof Error?logs.error.message:"No se pudieron cargar las rutinas y su historial."}/>}
+  <div className="grid gap-2 sm:grid-cols-[1fr_160px_auto]">
+   <Input placeholder="Ej. Rutina de mañana" value={title} onChange={e=>setTitle(e.target.value)}/>
+   <select aria-label="Frecuencia de la rutina" className="h-10 rounded-md border bg-background px-3" value={freq} onChange={e=>setFreq(e.target.value)}>
+    <option value="daily">Diaria</option><option value="weekly">Semanal</option><option value="custom">Personalizada</option>
+   </select>
+   <Button disabled={!title.trim()||m.create.isPending} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),frequency_rule:freq,notes:notes||null}).then(()=>{setTitle("");setNotes("")})}><Plus className="mr-1 h-4 w-4"/>Crear rutina</Button>
+  </div>
+  <RichTextEditor value={notes} onChange={setNotes} placeholder="Pasos o indicaciones de esta rutina…"/>
+  {activeRoutines.length===0&&!q.isError&&<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No hay rutinas activas. Crea una rutina arriba para empezar.</p>}
+  {activeRoutines.map((item:any)=>{
+   const log:any=logByRoutine.get(item.id);
+   return <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border p-3">
+    <button type="button" className={"rounded-full border px-3 py-1.5 text-xs "+(log?.completed?"border-primary bg-primary/10 text-primary":"")} onClick={()=>{
+     if(log){void lm.update.mutate({id:log.id,patch:{completed:!log.completed}});}
+     else{void lm.create.mutate({user_id:user?.id,routine_id:item.id,log_date:date,completed:true});}
+    }}>{log?.completed?"Cumplida":"Marcar cumplida"}</button>
+    <div className="min-w-0 flex-1">
+     <p className="font-medium">{item.title}</p>
+     <p className="text-xs text-muted-foreground">{item.frequency_rule==="daily"?"Diaria":item.frequency_rule==="weekly"?"Semanal":"Personalizada"}{log?.completed?" · Cumplida en esta fecha":""}</p>
+    </div>
+    <Button size="sm" variant="outline" onClick={()=>void m.update.mutateAsync({id:item.id,patch:{active:false}})}>Archivar</Button>
+   </div>;
+  })}
+  {archivedRoutines.length>0&&<details className="rounded-xl border p-3">
+   <summary className="cursor-pointer text-sm font-medium">Rutinas archivadas ({archivedRoutines.length})</summary>
+   <div className="mt-2 space-y-2">{archivedRoutines.map((item:any)=><div key={item.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2"><span className="text-sm text-muted-foreground">{item.title}</span><Button size="sm" variant="ghost" onClick={()=>void m.update.mutateAsync({id:item.id,patch:{active:true}})}>Restaurar</Button></div>)}</div>
+  </details>}
+ </section>;
+}
+
+function Checklists(){
+ const q=useLGList("checklists");
+ const itemsQuery=useLGList("checklist_items","position");
+ const m=useLGMutations("checklists");
+ const im=useLGMutations("checklist_items");
+ const {user}=useAuth();
+ const [title,setTitle]=useState("");
+ const [notes,setNotes]=useState("");
+ const [newItems,setNewItems]=useState<Record<string,string>>({});
+ const itemsByChecklist=useMemo(()=>{
+  const map=new Map<string,any[]>();
+  for(const item of itemsQuery.data??[]){
+   const rows=map.get(item.checklist_id)??[];
+   rows.push(item);map.set(item.checklist_id,rows);
+  }
+  return map;
+ },[itemsQuery.data]);
+ return <section className="glass space-y-3 rounded-2xl p-4">
+  <div>
+   <h2 className="font-semibold">Checklists</h2>
+   <p className="mt-1 text-sm text-muted-foreground">Para tareas puntuales con varios pasos: por ejemplo, preparar un viaje, hacer mantenimiento o empacar. Crea una lista y agrega cada paso; marca cada uno al terminarlo.</p>
+  </div>
+  {(q.isError||itemsQuery.isError)&&<ErrorState message={q.error instanceof Error?q.error.message:itemsQuery.error instanceof Error?itemsQuery.error.message:"No se pudieron cargar las listas y sus pasos."}/>}
+  <div className="space-y-2 rounded-xl border p-3">
+   <Input placeholder="Nombre de la lista" value={title} onChange={e=>setTitle(e.target.value)}/>
+   <RichTextEditor value={notes} onChange={setNotes} placeholder="Contexto o instrucciones (opcional)…"/>
+   <div className="flex justify-end"><Button disabled={!title.trim()||m.create.isPending} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),notes:notes||null}).then(()=>{setTitle("");setNotes("")})}><Plus className="mr-1 h-4 w-4"/>Crear checklist</Button></div>
+  </div>
+  {(q.data??[]).map((list:any)=>{
+   const items=itemsByChecklist.get(list.id)??[];
+   const done=items.filter((item:any)=>item.completed).length;
+   const draft=newItems[list.id]??"";
+   return <article key={list.id} className="space-y-3 rounded-xl border p-3">
+    <div className="flex items-start gap-2">
+     <div className="min-w-0 flex-1"><h3 className="font-medium">{list.title}</h3>{list.notes&&<p className="text-xs text-muted-foreground">{list.notes}</p>}<p className="text-xs text-muted-foreground">{done}/{items.length} pasos completados</p></div>
+     <Button size="icon" variant="ghost" aria-label="Eliminar checklist" onClick={()=>{if(window.confirm("¿Eliminar esta checklist y sus pasos?"))void m.remove.mutateAsync(list.id);}}><Trash2 className="h-4 w-4 text-destructive"/></Button>
+    </div>
+    {items.length>0&&<div className="space-y-1">{[...items].sort((a:any,b:any)=>a.position-b.position).map((item:any)=><label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-sm">
+      <input type="checkbox" checked={Boolean(item.completed)} onChange={e=>void im.update.mutate({id:item.id,patch:{completed:e.target.checked}})}/>
+      <span className={"min-w-0 flex-1 "+(item.completed?"text-muted-foreground line-through":"")}>{item.title}</span>
+      <button type="button" className="rounded p-1 text-muted-foreground hover:text-destructive" aria-label={"Eliminar paso "+item.title} onClick={()=>void im.remove.mutate(item.id)}><Trash2 className="h-3.5 w-3.5"/></button>
+     </label>)}</div>}
+    <div className="flex gap-2">
+     <Input aria-label={"Nuevo paso para "+list.title} placeholder="Añadir un paso…" value={draft} onChange={e=>setNewItems(current=>({...current,[list.id]:e.target.value}))} onKeyDown={e=>{if(e.key==="Enter"&&draft.trim()){e.preventDefault();void im.create.mutateAsync({user_id:user?.id,checklist_id:list.id,title:draft.trim(),position:items.length}).then(()=>setNewItems(current=>({...current,[list.id]:""})));}}}/>
+     <Button size="sm" disabled={!draft.trim()||im.create.isPending} onClick={()=>void im.create.mutateAsync({user_id:user?.id,checklist_id:list.id,title:draft.trim(),position:items.length}).then(()=>setNewItems(current=>({...current,[list.id]:""})))}><Plus className="mr-1 h-4 w-4"/>Paso</Button>
+    </div>
+   </article>;
+  })}
+  {(q.data??[]).length===0&&!q.isError&&<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No tienes checklists todavía. Crea una para dividir una tarea grande en pasos pequeños.</p>}
+ </section>;
+}
+
+function Bucket(){
+ const q=useLGList("bucket_list");
+ const m=useLGMutations("bucket_list");
+ const {user}=useAuth();
+ const {date}=useGlobalDate();
+ const [title,setTitle]=useState("");
+ const [targetDate,setTargetDate]=useState("");
+ const [notes,setNotes]=useState("");
+ const pending=(q.data??[]).filter((item:any)=>item.status!=="completed");
+ const completed=(q.data??[]).filter((item:any)=>item.status==="completed");
+ return <section className="glass space-y-3 rounded-2xl p-4">
+  <div>
+   <h2 className="font-semibold">Bucket List · Experiencias</h2>
+   <p className="mt-1 text-sm text-muted-foreground">Aquí guardas experiencias que te gustaría vivir alguna vez: lugares por conocer, proyectos personales o cosas especiales por hacer. No es una rutina ni una lista de pasos. Puedes conservarlas pendientes y marcarlas cumplidas cuando sucedan.</p>
+  </div>
+  {q.isError&&<ErrorState message={q.error instanceof Error?q.error.message:"No se pudo cargar la lista de experiencias."}/>}
+  <div className="grid gap-2 sm:grid-cols-[1fr_160px_auto]">
+   <Input placeholder="Quiero hacer / vivir…" value={title} onChange={e=>setTitle(e.target.value)}/>
+   <Input aria-label="Fecha objetivo (opcional)" type="date" value={targetDate} onChange={e=>setTargetDate(e.target.value)}/>
+   <Button disabled={!title.trim()||m.create.isPending} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),target_date:targetDate||null,notes:notes||null}).then(()=>{setTitle("");setTargetDate("");setNotes("");})}><Plus className="mr-1 h-4 w-4"/>Añadir experiencia</Button>
+  </div>
+  <RichTextEditor value={notes} onChange={setNotes} placeholder="Por qué te importa o cómo te gustaría vivirla…"/>
+  <div className="space-y-2">
+   <h3 className="text-sm font-medium">Pendientes y en deuda ({pending.length})</h3>
+   {pending.map((item:any)=>{
+    const overdue=Boolean(item.target_date&&item.target_date<date);
+    return <article key={item.id} className="flex items-start gap-3 rounded-xl border p-3">
+     <div className="min-w-0 flex-1"><p className="font-medium">{item.title}</p><p className="text-xs text-muted-foreground">{item.target_date?("Fecha objetivo: "+item.target_date):"Sin fecha límite"} · {overdue?"En deuda":"Pendiente"}</p>{item.notes&&<p className="mt-1 text-xs text-muted-foreground">{item.notes}</p>}</div>
+     <Button size="sm" variant="outline" onClick={()=>void m.update.mutateAsync({id:item.id,patch:{status:"completed"}})}><CheckCircle2 className="mr-1 h-4 w-4"/>Cumplida</Button>
+    </article>;
+   })}
+   {pending.length===0&&<p className="text-sm text-muted-foreground">No tienes experiencias pendientes.</p>}
+  </div>
+  {completed.length>0&&<details className="rounded-xl border p-3">
+   <summary className="cursor-pointer text-sm font-medium">Experiencias cumplidas ({completed.length})</summary>
+   <div className="mt-2 space-y-2">{completed.map((item:any)=><div key={item.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2"><span className="text-sm line-through text-muted-foreground">{item.title}</span><Button size="sm" variant="ghost" onClick={()=>void m.update.mutateAsync({id:item.id,patch:{status:"open"}})}>Reabrir</Button></div>)}</div>
+  </details>}
+ </section>;
+}
