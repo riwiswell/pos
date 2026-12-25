@@ -327,8 +327,8 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       <section className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
         <BibleCover learningItemId={learningItemId}/>
         <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-primary"/><h3 className="font-semibold">¡Completaste la lectura de la Biblia!</h3></div>
-        <p className="mt-1 text-sm text-muted-foreground">Tu ciclo quedó guardado con sus 365 días. Puedes empezar otro año cuando quieras.</p>
-        <Button className="mt-3" onClick={() => createCycle.mutate(latestCycle.mode)} disabled={createCycle.isPending}>Iniciar otro año de lectura</Button>
+        <p className="mt-1 text-sm text-muted-foreground">{latestCycle.mode === "annual_plan" ? "Tu ciclo anual quedó guardado con sus 365 días. El próximo plan se abrirá automáticamente el 1 de enero. Tu historial anterior se conserva." : "Tu ciclo de lectura libre quedó guardado. Puedes iniciar otra etapa sin perder las lecturas anteriores."}</p>
+        {latestCycle.mode === "free" && <Button className="mt-3" onClick={() => createCycle.mutate("free")} disabled={createCycle.isPending}>Iniciar otra etapa de lectura libre</Button>}
       </section>
     );
   }
