@@ -157,6 +157,7 @@ function Routines(){
   [logs.data,date]
  );
  const activeRoutines=(q.data??[]).filter((item:any)=>item.active!==false);
+ const archivedRoutines=(q.data??[]).filter((item:any)=>item.active===false);
  return <section className="glass space-y-3 rounded-2xl p-4">
   <div>
    <h2 className="font-semibold">Rutinas</h2>
@@ -187,6 +188,10 @@ function Routines(){
     <Button size="sm" variant="outline" onClick={()=>void m.update.mutateAsync({id:item.id,patch:{active:false}})}>Archivar</Button>
    </div>;
   })}
+  {archivedRoutines.length>0&&<details className="rounded-xl border p-3">
+   <summary className="cursor-pointer text-sm font-medium">Rutinas archivadas ({archivedRoutines.length})</summary>
+   <div className="mt-2 space-y-2">{archivedRoutines.map((item:any)=><div key={item.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 p-2"><span className="text-sm text-muted-foreground">{item.title}</span><Button size="sm" variant="ghost" onClick={()=>void m.update.mutateAsync({id:item.id,patch:{active:true}})}>Restaurar</Button></div>)}</div>
+  </details>}
  </section>;
 }
 
@@ -227,7 +232,7 @@ function Checklists(){
      <div className="min-w-0 flex-1"><h3 className="font-medium">{list.title}</h3>{list.notes&&<p className="text-xs text-muted-foreground">{list.notes}</p>}<p className="text-xs text-muted-foreground">{done}/{items.length} pasos completados</p></div>
      <Button size="icon" variant="ghost" aria-label="Eliminar checklist" onClick={()=>{if(window.confirm("¿Eliminar esta checklist y sus pasos?"))void m.remove.mutateAsync(list.id);}}><Trash2 className="h-4 w-4 text-destructive"/></Button>
     </div>
-    {items.length>0&&<div className="space-y-1">{items.sort((a:any,b:any)=>a.position-b.position).map((item:any)=><label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-sm">
+    {items.length>0&&<div className="space-y-1">{[...items].sort((a:any,b:any)=>a.position-b.position).map((item:any)=><label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-sm">
       <input type="checkbox" checked={Boolean(item.completed)} onChange={e=>void im.update.mutate({id:item.id,patch:{completed:e.target.checked}})}/>
       <span className={"min-w-0 flex-1 "+(item.completed?"text-muted-foreground line-through":"")}>{item.title}</span>
       <button type="button" className="rounded p-1 text-muted-foreground hover:text-destructive" aria-label={"Eliminar paso "+item.title} onClick={()=>void im.remove.mutate(item.id)}><Trash2 className="h-3.5 w-3.5"/></button>
