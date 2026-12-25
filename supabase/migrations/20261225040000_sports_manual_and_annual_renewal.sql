@@ -97,7 +97,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $fn$
 DECLARE
   activity_date date;
   activity_time time;
@@ -172,7 +172,7 @@ BEGIN
 
   RETURN NEW;
 END
-$;
+$fn$;
 
 REVOKE ALL ON FUNCTION public.normalize_life_event_activity_date() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS life_events_normalize_activity_date ON public.life_events;
