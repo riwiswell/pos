@@ -13,7 +13,7 @@ import { LifeActivityFeed } from "@/components/dashboard/LifeActivityFeed";
 import { HabitsPage } from "@/routes/_authenticated/habitos";
 export const Route=createFileRoute("/_authenticated/vida")({component:LifePage});
 type Tab="goals"|"dreams"|"routines"|"checklists"|"bucket"|"connections"|"habitos"|"sports";
-function LifePage(){const {date}=useGlobalDate();const links=useLGList("life_links");const[tab,setTab]=useState<Tab>(()=>{if(typeof window==="undefined")return "goals";const requested=new URLSearchParams(window.location.search).get("tab");return ["goals","dreams","routines","checklists","bucket","connections","habitos","sports"].includes(requested??"")?(requested as Tab):"goals";});const selectTab=(next:Tab)=>{setTab(next);if(typeof window!=="undefined"){const url=new URL(window.location.href);url.searchParams.set("tab",next);window.history.replaceState(window.history.state,"",url.toString());}};return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Vida <HelpTip helpKey="life" /></h1><p className="text-sm text-muted-foreground">Objetivos, Mapa de Sueños, rutinas, experiencias y conexiones entre tus áreas.</p></div><LifeActivityFeed date={date} connections={links.data??[]} connectionsLoading={links.isLoading}/><div className="flex flex-wrap gap-1.5">{([["goals","Metas",Flag],["habitos","Hábitos",Activity],["sports","Deportes",Bike],["dreams","Mapa de Sueños",Sparkles],["routines","Rutinas",ListTodo],["checklists","Checklists",CheckSquare],["bucket","Bucket List",Flag],["connections","Conexiones",GitBranch]] as const).map(([id,label,I])=><button key={id} type="button" onClick={()=>selectTab(id)} className={"rounded-full border px-3 py-1.5 text-xs "+(tab===id?"border-primary bg-primary/10":"border-border") }><I className="mr-1 inline h-3.5 w-3.5"/>{label}</button>)}</div>{tab==="habitos"?<HabitsPage embedded/>:tab==="goals"?<GoalsPage/>:tab==="dreams"?<DreamMapPage/>:tab==="routines"?<Routines/>:tab==="checklists"?<Checklists/>:tab==="connections"?<Connections/>:tab==="sports"?<SportActivitiesPanel/>:<Bucket/>}</div>}
+function LifePage(){const {date}=useGlobalDate();const links=useLGList("life_links");const[tab,setTab]=useState<Tab>(()=>{if(typeof window==="undefined")return "goals";const requested=new URLSearchParams(window.location.search).get("tab");return ["goals","dreams","routines","checklists","bucket","connections","habitos","sports"].includes(requested??"")?(requested as Tab):"goals";});const selectTab=(next:Tab)=>{setTab(next);if(typeof window!=="undefined"){const url=new URL(window.location.href);url.searchParams.set("tab",next);window.history.replaceState(window.history.state,"",url.toString());}};return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Vida <HelpTip helpKey="life" /></h1><p className="text-sm text-muted-foreground">Objetivos, Mapa de Sueños, rutinas, experiencias y conexiones entre tus áreas.</p></div><LifeActivityFeed date={date} connections={links.data??[]} connectionsLoading={links.isLoading}/><div className="flex flex-wrap gap-1.5">{([["goals","Metas",Flag],["habitos","Hábitos",Activity],["sports","Deportes",Bike],["dreams","Mapa de Sueños",Sparkles],["routines","Rutinas",ListTodo],["checklists","Listas de pasos",CheckSquare],["bucket","Experiencias",Flag],["connections","Conexiones",GitBranch]] as const).map(([id,label,I])=><button key={id} type="button" onClick={()=>selectTab(id)} className={"rounded-full border px-3 py-1.5 text-xs "+(tab===id?"border-primary bg-primary/10":"border-border") }><I className="mr-1 inline h-3.5 w-3.5"/>{label}</button>)}</div>{tab==="habitos"?<HabitsPage embedded/>:tab==="goals"?<GoalsPage/>:tab==="dreams"?<DreamMapPage/>:tab==="routines"?<Routines/>:tab==="checklists"?<Checklists/>:tab==="connections"?<Connections/>:tab==="sports"?<SportActivitiesPanel/>:<Bucket/>}</div>}
 
 function Connections(){
  const goals=useLGList("life_goals");
@@ -214,14 +214,14 @@ function Checklists(){
  },[itemsQuery.data]);
  return <section className="glass space-y-3 rounded-2xl p-4">
   <div>
-   <h2 className="font-semibold">Checklists</h2>
+   <h2 className="font-semibold">Listas de pasos</h2>
    <p className="mt-1 text-sm text-muted-foreground">Para tareas puntuales con varios pasos: por ejemplo, preparar un viaje, hacer mantenimiento o empacar. Crea una lista y agrega cada paso; marca cada uno al terminarlo.</p>
   </div>
   {(q.isError||itemsQuery.isError)&&<ErrorState message={q.error instanceof Error?q.error.message:itemsQuery.error instanceof Error?itemsQuery.error.message:"No se pudieron cargar las listas y sus pasos."}/>}
   <div className="space-y-2 rounded-xl border p-3">
    <Input placeholder="Nombre de la lista" value={title} onChange={e=>setTitle(e.target.value)}/>
    <RichTextEditor value={notes} onChange={setNotes} placeholder="Contexto o instrucciones (opcional)…"/>
-   <div className="flex justify-end"><Button disabled={!title.trim()||m.create.isPending} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),notes:notes||null}).then(()=>{setTitle("");setNotes("")})}><Plus className="mr-1 h-4 w-4"/>Crear checklist</Button></div>
+   <div className="flex justify-end"><Button disabled={!title.trim()||m.create.isPending} onClick={()=>void m.create.mutateAsync({user_id:user?.id,title:title.trim(),notes:notes||null}).then(()=>{setTitle("");setNotes("")})}><Plus className="mr-1 h-4 w-4"/>Crear lista</Button></div>
   </div>
   {(q.data??[]).map((list:any)=>{
    const items=itemsByChecklist.get(list.id)??[];
@@ -230,7 +230,7 @@ function Checklists(){
    return <article key={list.id} className="space-y-3 rounded-xl border p-3">
     <div className="flex items-start gap-2">
      <div className="min-w-0 flex-1"><h3 className="font-medium">{list.title}</h3>{list.notes&&<p className="text-xs text-muted-foreground">{list.notes}</p>}<p className="text-xs text-muted-foreground">{done}/{items.length} pasos completados</p></div>
-     <Button size="icon" variant="ghost" aria-label="Eliminar checklist" onClick={()=>{if(window.confirm("¿Eliminar esta checklist y sus pasos?"))void m.remove.mutateAsync(list.id);}}><Trash2 className="h-4 w-4 text-destructive"/></Button>
+     <Button size="icon" variant="ghost" aria-label="Eliminar checklist" onClick={()=>{if(window.confirm("¿Eliminar esta lista y sus pasos?"))void m.remove.mutateAsync(list.id);}}><Trash2 className="h-4 w-4 text-destructive"/></Button>
     </div>
     {items.length>0&&<div className="space-y-1">{[...items].sort((a:any,b:any)=>a.position-b.position).map((item:any)=><label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-sm">
       <input type="checkbox" checked={Boolean(item.completed)} onChange={e=>void im.update.mutate({id:item.id,patch:{completed:e.target.checked}})}/>
@@ -243,7 +243,7 @@ function Checklists(){
     </div>
    </article>;
   })}
-  {(q.data??[]).length===0&&!q.isError&&<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No tienes checklists todavía. Crea una para dividir una tarea grande en pasos pequeños.</p>}
+  {(q.data??[]).length===0&&!q.isError&&<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No tienes listas todavía. Crea una para dividir una tarea grande en pasos pequeños.</p>}
  </section>;
 }
 
@@ -259,7 +259,7 @@ function Bucket(){
  const completed=(q.data??[]).filter((item:any)=>item.status==="completed");
  return <section className="glass space-y-3 rounded-2xl p-4">
   <div>
-   <h2 className="font-semibold">Bucket List · Experiencias</h2>
+   <h2 className="font-semibold">Experiencias</h2>
    <p className="mt-1 text-sm text-muted-foreground">Aquí guardas experiencias que te gustaría vivir alguna vez: lugares por conocer, proyectos personales o cosas especiales por hacer. No es una rutina ni una lista de pasos. Puedes conservarlas pendientes y marcarlas cumplidas cuando sucedan.</p>
   </div>
   {q.isError&&<ErrorState message={q.error instanceof Error?q.error.message:"No se pudo cargar la lista de experiencias."}/>}
