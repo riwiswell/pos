@@ -14,6 +14,7 @@ import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { privateMediaService } from "@/services/private-media.service";
 import { todayISO } from "@/lib/date";
 import { useHabits, useLogsRange } from "@/hooks/use-habits";
+import { StravaActivityPanel, type StravaActivitySummary } from "@/components/integrations/StravaActivityPanel";
 
 const GOAL_META_PREFIX = "pos-goal:v1:";
 type GoalHistory = { period: string; amount: number; note?: string; source?: string };
@@ -248,6 +249,7 @@ export function GoalsPage() {
   const { date } = useGlobalDate();
   const year = date.slice(0, 4);
   const habitLogsQuery = useLogsRange(year + "-01-01", date, Boolean(date));
+  const [stravaSummary, setStravaSummary] = useState<StravaActivitySummary | null>(null);
   const seeded = useRef(false);
   const [editing, setEditing] = useState<any>(null);
   const [title, setTitle] = useState("");
@@ -590,16 +592,21 @@ export function GoalsPage() {
       }
       if (key === "caminar 250 minutos" || key === "recorrer 1 500 km en bicicleta") {
         const isBike = key.startsWith("recorrer");
+        const months = isBike ? stravaSummary?.rideByMonth ?? [] : stravaSummary?.walkByMonth ?? [];
+        const counts = new Map<string, number>();
+        for (const entry of months) counts.set(entry.period, entry.amount);
         result.set(String(goal.id), {
-          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: [] },
-          source: "Integración Strava · segunda fase",
-          note: "La conexión automática con Strava se incorporará en una segunda fase. Por ahora no se estiman ni se inventan kilómetros o minutos.",
+          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: makeHistory(counts, "Strava", false) },
+          source: "Strava",
+          note: stravaSummary?.connected
+            ? "Sincronizado desde Strava. " + (isBike ? stravaSummary.rideKm.toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " km de ciclismo." : stravaSummary.walkMinutes.toLocaleString("es-CO") + " minutos caminando.")
+            : "Conecta Strava para traer las actividades reales; no se aceptan avances manuales.",
         });
         continue;
       }
     }
     return result;
-  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, year, date, monthKey]);
+  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, year, date, monthKey, stravaSummary]);
   const goalMeta = (goal: any) => derivedByGoal.get(String(goal.id))?.meta ?? readGoalMeta(goal);
   const sourceManagedGoal = (goal: any) => {
     const key = normalizeGoalText(goal.title);
@@ -658,6 +665,8 @@ export function GoalsPage() {
           </div>
         </div>
       </section>
+
+      <StravaActivityPanel year={year} onSummaryChange={setStravaSummary} />
 
       {(showCreateForm || editing) && (
         <section className="glass space-y-3 rounded-2xl p-4">

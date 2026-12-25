@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Gamepad2, RefreshCw } from "lucide-react";
+import { ExternalLink, Gamepad2, RefreshCw, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -30,6 +30,7 @@ export type SteamFamilyLibraryResponse = {
 
 export type SteamLibraryResponse = {
   steamId: string;
+  accountLabel?: string;
   game_count: number;
   total_playtime_minutes: number;
   games: SteamGame[];
@@ -58,6 +59,14 @@ export type SteamAchievementState = {
   loading?: boolean;
   data?: SteamAchievementsResponse;
   error?: string;
+};
+
+type SteamConnectionStatus = {
+  connected: boolean;
+  steamId?: string;
+  personaName?: string | null;
+  profileUrl?: string;
+  connectedAt?: string | null;
 };
 
 export async function requestSteamApi<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -91,13 +100,26 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
   const [gameCount, setGameCount] = useState(0);
   const [totalMinutes, setTotalMinutes] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [error, setError] = useState("");
   const [fetchedAt, setFetchedAt] = useState("");
+  const [connection, setConnection] = useState<SteamConnectionStatus>({ connected: false });
 
   const syncLibrary = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      const status = await requestSteamApi<SteamConnectionStatus>("/api/steam/status");
+      setConnection(status);
+      if (!status.connected) {
+        setGames([]);
+        setGameCount(0);
+        setTotalMinutes(0);
+        setFetchedAt("");
+        onLibraryLoaded?.([]);
+        return;
+      }
       const result = await requestSteamApi<SteamLibraryResponse>("/api/steam/library");
       const library = Array.isArray(result.games) ? result.games : [];
       setGames(library);
@@ -112,7 +134,48 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
     }
   }, [onLibraryLoaded]);
 
-  useEffect(() => { void syncLibrary(); }, [syncLibrary]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("steam");
+    if (result === "error") setError("Steam no pudo completar la autorización. Vuelve a intentarlo.");
+    if (result) {
+      params.delete("steam");
+      const nextUrl = window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash;
+      window.history.replaceState({}, "", nextUrl);
+    }
+    void syncLibrary();
+  }, [syncLibrary]);
+
+  const connect = async () => {
+    setConnecting(true);
+    setError("");
+    try {
+      const result = await requestSteamApi<{ authorizationUrl: string }>("/api/steam/connect", { method: "POST" });
+      if (!result.authorizationUrl) throw new Error("POS no recibió la dirección de autorización de Steam.");
+      window.location.assign(result.authorizationUrl);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo iniciar la conexión con Steam.");
+      setConnecting(false);
+    }
+  };
+
+  const disconnect = async () => {
+    setDisconnecting(true);
+    setError("");
+    try {
+      await requestSteamApi("/api/steam/disconnect", { method: "POST" });
+      setConnection({ connected: false });
+      setGames([]);
+      setGameCount(0);
+      setTotalMinutes(0);
+      setFetchedAt("");
+      onLibraryLoaded?.([]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo desconectar Steam.");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
 
   const playedGames = games.filter((game) => Number(game.playtime_forever) + Number(game.playtime_disconnected || 0) > 0).length;
 
@@ -122,31 +185,43 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
         <div className="flex min-w-0 items-center gap-3">
           <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-[#8bd0fa]"><Gamepad2 className="h-7 w-7" /></div>
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8bd0fa]">Cuenta conectada</p>
+            <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8bd0fa]">{connection.connected ? "Cuenta conectada" : "Cuenta individual"}</p>
             <h2 className="text-lg font-semibold">Biblioteca de Steam</h2>
-            <p className="text-xs text-slate-300">Tus juegos se integran con los registros manuales, sin crear títulos duplicados.</p>
+            <p className="text-xs text-slate-300">
+              {connection.connected
+                ? "Conectada a " + (connection.personaName || connection.steamId || "tu cuenta Steam")
+                : "Vincula tu propia cuenta de Steam mediante su inicio de sesión seguro."}
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/20 px-3 text-sm text-white hover:bg-white/10">
-            Perfil <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-          <Button type="button" size="sm" onClick={() => void syncLibrary()} disabled={loading} className="bg-[#66c0f4] text-[#10202e] hover:bg-[#8bd0fa]">
-            <RefreshCw className={"mr-1.5 h-4 w-4 " + (loading ? "animate-spin" : "")} />{loading ? "Consultando…" : "Sincronizar Steam"}
-          </Button>
+          {connection.connected ? (
+            <>
+              {connection.profileUrl && <a href={connection.profileUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/20 px-3 text-sm text-white hover:bg-white/10">Perfil <ExternalLink className="h-3.5 w-3.5" /></a>}
+              <Button type="button" size="sm" onClick={() => void syncLibrary()} disabled={loading} className="bg-[#66c0f4] text-[#10202e] hover:bg-[#8bd0fa]">
+                <RefreshCw className={"mr-1.5 h-4 w-4 " + (loading ? "animate-spin" : "")} />{loading ? "Consultando…" : "Sincronizar"}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => void disconnect()} disabled={disconnecting} className="text-white hover:bg-white/10">
+                <Unplug className="mr-1 h-3.5 w-3.5" />{disconnecting ? "Desconectando…" : "Desconectar"}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" size="sm" onClick={() => void connect()} disabled={connecting || loading} className="bg-[#66c0f4] text-[#10202e] hover:bg-[#8bd0fa]">
+              {connecting ? "Abriendo Steam…" : "Conectar Steam"}
+            </Button>
+          )}
         </div>
       </div>
 
       {error && (
         <div className="rounded-xl border border-rose-300/30 bg-rose-950/40 p-3 text-sm text-rose-100">
-          <p className="font-medium">No se pudo importar tu biblioteca.</p>
+          <p className="font-medium">No se pudo consultar Steam.</p>
           <p className="mt-1">{error}</p>
-          <p className="mt-2 text-xs text-rose-100/80">Steam debe permitir que tu perfil y los detalles de juegos sean visibles públicamente.</p>
-          <a className="mt-2 inline-flex items-center gap-1 underline underline-offset-2" href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noreferrer">Revisar privacidad de Steam <ExternalLink className="h-3 w-3" /></a>
+          {connection.connected && <p className="mt-2 text-xs text-rose-100/80">Steam debe permitir que tu perfil y los detalles de juegos sean visibles públicamente.</p>}
         </div>
       )}
 
-      {!error && (
+      {connection.connected && !error && (
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border border-white/10 bg-white/5 p-3">
@@ -162,9 +237,12 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
               <p className="mt-1 text-2xl font-semibold tabular-nums">{loading && games.length === 0 ? "…" : playedGames.toLocaleString("es-CO")}</p>
             </div>
           </div>
-          {fetchedAt && <p className="text-[11px] text-slate-400">Última sincronización: {new Date(fetchedAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}. Los títulos aparecen una sola vez en la biblioteca inferior.</p>}
+          {fetchedAt && <p className="text-[11px] text-slate-400">Última sincronización: {new Date(fetchedAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}. La biblioteca no duplica títulos manuales de POS.</p>}
           {loading && games.length === 0 && <p className="text-xs text-slate-300">Consultando tu biblioteca y vinculando tus juegos…</p>}
         </>
+      )}
+      {!connection.connected && !loading && !error && (
+        <p className="text-xs text-slate-300">Steam abre su propia página de autorización. POS recibe únicamente tu SteamID público; nunca ve ni almacena tu contraseña.</p>
       )}
     </section>
   );
