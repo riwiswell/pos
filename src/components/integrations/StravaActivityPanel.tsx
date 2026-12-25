@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 
 type MonthTotal = { period: string; amount: number };
-type StravaSummary = {
+export type StravaActivitySummary = {
   connected: boolean;
   athleteName?: string | null;
   lastSyncedAt?: string | null;
@@ -16,23 +16,30 @@ type StravaSummary = {
   activities?: number;
 };
 
+type Props = { year?: string; onSummaryChange?: (summary: StravaActivitySummary | null) => void };
+
 async function readJson(response: Response) {
   const body = await response.json().catch(() => ({})) as Record<string, any>;
   if (!response.ok) throw new Error(String(body.error || "No se pudo completar la operación con Strava."));
   return body;
 }
 
-export function StravaActivityPanel() {
+export function StravaActivityPanel({ year: requestedYear, onSummaryChange }: Props = {}) {
   const { session } = useAuth();
   const token = session?.access_token;
-  const year = String(new Date().getFullYear());
-  const [summary, setSummary] = useState<StravaSummary | null>(null);
+  const year = requestedYear ?? String(new Date().getFullYear());
+  const [summary, setSummary] = useState<StravaActivitySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  const applySummary = useCallback((value: StravaActivitySummary | null) => {
+    setSummary(value);
+    onSummaryChange?.(value);
+  }, [onSummaryChange]);
 
   const api = useCallback(async (path: string, method: "GET" | "POST" = "GET", body?: Record<string, unknown>) => {
     if (!token) throw new Error("Tu sesión de POS no está disponible. Vuelve a iniciar sesión.");
@@ -51,17 +58,17 @@ export function StravaActivityPanel() {
   const load = useCallback(async (force: boolean) => {
     if (!token) {
       setLoading(false);
-      setSummary(null);
+      applySummary(null);
       return;
     }
     setError("");
     try {
       const current = await api("/api/strava/status?year=" + encodeURIComponent(year));
       if (!current.connected) {
-        setSummary({ connected: false, rideKm: 0, walkMinutes: 0, rideByMonth: [], walkByMonth: [] });
+        applySummary({ connected: false, rideKm: 0, walkMinutes: 0, rideByMonth: [], walkByMonth: [] });
         return;
       }
-      if (current.summary) setSummary(current.summary as StravaSummary);
+      if (current.summary) applySummary(current.summary as StravaActivitySummary);
       const synced = await api("/api/strava/sync", "POST", { year, force });
       setSummary(synced.summary as StravaSummary);
     } catch (cause) {
@@ -70,7 +77,7 @@ export function StravaActivityPanel() {
       setLoading(false);
       setSyncing(false);
     }
-  }, [api, token, year]);
+  }, [api, applySummary, token, year]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -114,7 +121,7 @@ export function StravaActivityPanel() {
     setError("");
     try {
       await api("/api/strava/disconnect", "POST");
-      setSummary({ connected: false, rideKm: 0, walkMinutes: 0, rideByMonth: [], walkByMonth: [] });
+      applySummary({ connected: false, rideKm: 0, walkMinutes: 0, rideByMonth: [], walkByMonth: [] });
       setNotice("Strava se desconectó. El historial ya importado se conservó en POS.");
       toast.success("Strava desconectado.");
     } catch (cause) {
