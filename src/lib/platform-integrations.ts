@@ -106,7 +106,7 @@ async function startSteamConnection(request: Request, env: Env) {
 }
 function steamCallbackRedirect(request: Request, result: "connected" | "error") {
   const destination = new URL("/ocio", request.url);
-  destination.searchParams.set("tab", "connections");
+  destination.searchParams.set("tab", "games");
   destination.searchParams.set("steam", result);
   return Response.redirect(destination.toString(), 302);
 }
@@ -380,8 +380,7 @@ async function decryptToken(secret: string, value: string) {
   return new TextDecoder().decode(plain);
 }
 function stravaRedirect(request: Request, result: "connected" | "error" | "denied") {
-  const target = new URL("/ocio", request.url);
-  target.searchParams.set("tab", "connections");
+  const target = new URL("/vida", request.url);
   target.searchParams.set("strava", result);
   return Response.redirect(target.toString(), 302);
 }
