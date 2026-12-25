@@ -27,7 +27,11 @@ Create a Strava API application at https://www.strava.com/settings/api. Set its 
 
 https://pos.riwiswell.workers.dev/api/strava/callback
 
-Strava starts new applications in single-player mode. The app owner must first connect the account used for testing and request expanded access from the Strava API settings before other POS users can connect. The app must retain only the read scope needed for personal activity totals: activity:read_all.
+**Subscription requirement:** Strava now requires the owner/developer account to have an active Strava subscription to create and use a Standard Tier API application. This is the developer's normal Strava subscription, not an additional API fee. POS users who later authorize their accounts do **not** need to subscribe themselves.
+
+New applications start in single-player mode. After testing with the owner account, the owner can self-upgrade the application in Strava API Settings to Standard Tier for up to 10 connected athletes; review is required to serve more than 10 athletes (up to the approved Standard Tier capacity). Keep the application direct-to-POS; do not route athlete data through an intermediary platform. The app must retain only the read scope needed for personal activity totals: activity:read_all.
+
+Strava's new API host becomes available on January 4, 2027 and is required from June 1, 2027. POS switches to the exact host `https://www.api-v3.strava.com` when it becomes available. POS also uses Strava's recommended `/oauth/revoke` endpoint for disconnection, authenticating with HTTP Basic and revoking the stored refresh token.
 
 ## Steam linking
 
