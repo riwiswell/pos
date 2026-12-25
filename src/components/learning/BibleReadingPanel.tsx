@@ -153,7 +153,8 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       if (mode === "annual_plan") {
         const { data: existing, error: existingError } = await db.from("bible_reading_cycles")
           .select("*").eq("user_id", user.id).eq("learning_item_id", learningItemId)
-          .eq("mode", "annual_plan").eq("cycle_year", currentYear).maybeSingle();
+          .eq("mode", "annual_plan").eq("cycle_year", currentYear)
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
         if (existingError) throw existingError;
         if (existing?.status === "completed") {
           throw new Error("El plan de este año ya está completo. El siguiente ciclo se abrirá el 1 de enero.");
@@ -312,7 +313,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
     return <div className="rounded-xl border p-3 text-sm text-muted-foreground">Preparando tu plan anual de lectura…</div>;
   }
 
-  if (!activeCycle && latestCycle?.status === "completed") {
+  if (!activeCycle && latestCycle?.status === "completed" && latestCycle.mode === preferredMode && (preferredMode !== "annual_plan" || Number(latestCycle.cycle_year ?? latestCycle.start_date.slice(0, 4)) === currentYear)) {
     return (
       <section className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
         <BibleCover learningItemId={learningItemId}/>
@@ -408,7 +409,8 @@ export function BibleChapterProgressSummary({ learningItemId }: { learningItemId
     },
     enabled: Boolean(user?.id && learningItemId),
   });
-  const activeCycle = (cyclesQuery.data ?? []).find((cycle) => cycle.status === "active") ?? null;
+  const currentYear = Number(todayISO().slice(0, 4));
+  const activeCycle = (cyclesQuery.data ?? []).find((cycle) => cycle.status === "active" && (cycle.mode !== "annual_plan" || Number(cycle.cycle_year ?? cycle.start_date.slice(0, 4)) === currentYear)) ?? null;
   const latestCycle = (cyclesQuery.data ?? [])[0] ?? null;
   const cycle = activeCycle ?? latestCycle;
   const progressQuery = useQuery({
