@@ -70,7 +70,7 @@ export function StravaActivityPanel({ year: requestedYear, onSummaryChange }: Pr
       }
       if (current.summary) applySummary(current.summary as StravaActivitySummary);
       const synced = await api("/api/strava/sync", "POST", { year, force });
-      setSummary(synced.summary as StravaSummary);
+      applySummary(synced.summary as StravaActivitySummary);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo consultar Strava.");
     } finally {
