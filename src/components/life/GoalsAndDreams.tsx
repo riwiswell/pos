@@ -14,6 +14,7 @@ import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { privateMediaService } from "@/services/private-media.service";
 import { todayISO } from "@/lib/date";
 import { useHabits, useLogsRange } from "@/hooks/use-habits";
+import { usePersonalRecentList } from "@/hooks/use-personal-domains";
 
 const GOAL_META_PREFIX = "pos-goal:v1:";
 type GoalHistory = { period: string; amount: number; note?: string; source?: string };
@@ -245,6 +246,7 @@ export function GoalsPage() {
   const relationshipInteractionsQuery = useLGList("relationship_interactions", "interaction_on");
   const privateGoalHistoryQuery = useLGList("life_goal_private_history_days", "occurred_on");
   const habitsQuery = useHabits(true);
+  const sportActivitiesQuery = usePersonalRecentList<any>("sport_activities", "activity_date", 1000);
   const { date } = useGlobalDate();
   const year = date.slice(0, 4);
   const habitLogsQuery = useLogsRange(year + "-01-01", date, Boolean(date));
@@ -457,6 +459,7 @@ export function GoalsPage() {
     const privateGoalHistory = privateGoalHistoryQuery.data ?? [];
     const habits = habitsQuery.data ?? [];
     const habitLogs = habitLogsQuery.data ?? [];
+    const sportActivities = (sportActivitiesQuery.data ?? []).filter((entry: any) => String(entry.activity_date || "").startsWith(year) && String(entry.activity_date || "") <= date);
     const periods = monthsThrough(year, monthKey);
     const makeHistory = (counts: Map<string, number>, source: string, includeZeros = false) => periods
       .filter((period) => includeZeros || (counts.get(period) ?? 0) > 0)
@@ -590,16 +593,30 @@ export function GoalsPage() {
       }
       if (key === "caminar 250 minutos" || key === "recorrer 1 500 km en bicicleta") {
         const isBike = key.startsWith("recorrer");
+        const activityType = isBike ? "cycling" : "walking";
+        const relevant = sportActivities.filter((activity: any) => activity.sport_type === activityType);
+        const totals = new Map<string, number>();
+        for (const activity of relevant) {
+          const period = String(activity.activity_date).slice(0, 7);
+          const raw = isBike ? activity.distance_km : activity.duration_minutes;
+          // Unknown historical values remain unknown; only measured distances/minutes count.
+          if (raw == null || !Number.isFinite(Number(raw))) continue;
+          totals.set(period, (totals.get(period) ?? 0) + Number(raw));
+        }
+        const knownTotal = [...totals.values()].reduce((sum, amount) => sum + amount, 0);
+        const unknown = relevant.filter((activity: any) => (isBike ? activity.distance_km : activity.duration_minutes) == null).length;
         result.set(String(goal.id), {
-          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: [] },
-          source: "Integración Strava · segunda fase",
-          note: "La conexión automática con Strava se incorporará en una segunda fase. Por ahora no se estiman ni se inventan kilómetros o minutos.",
+          meta: { ...base, target: isBike ? 1500 : 250, unit: isBike ? "km" : "minutos", period: "annual", category: "Salud", startValue: 0, history: makeHistory(totals, "Deportes → Registro manual / Strava") },
+          source: "Deportes → Registro manual / Strava",
+          note: isBike
+            ? relevant.length + " actividades de bicicleta; " + knownTotal.toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " km medidos. No se estiman distancias que no fueron registradas." + (unknown ? " " + unknown + " sesiones no tenían distancia." : "")
+            : relevant.length + " caminatas; " + knownTotal.toLocaleString("es-CO", { maximumFractionDigits: 0 }) + " minutos con duración conocida. No se estiman minutos que no fueron registrados." + (unknown ? " " + unknown + " caminatas no tenían duración." : ""),
         });
         continue;
       }
     }
     return result;
-  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, year, date, monthKey]);
+  }, [goals, learningItemsQuery.data, learningSessionsQuery.data, languageProfilesQuery.data, relationshipsQuery.data, relationshipInteractionsQuery.data, privateGoalHistoryQuery.data, habitsQuery.data, habitLogsQuery.data, sportActivitiesQuery.data, year, date, monthKey]);
   const goalMeta = (goal: any) => derivedByGoal.get(String(goal.id))?.meta ?? readGoalMeta(goal);
   const sourceManagedGoal = (goal: any) => {
     const key = normalizeGoalText(goal.title);
