@@ -228,6 +228,22 @@ function normalizeGameTitle(value:string){
   return normalized;
 }
 
+/** Official Steam AppIDs used as deterministic cover fallbacks when a library
+ * entry is missing or a game title cannot be matched to the connected library.
+ */
+function knownSteamAppIdForGame(title:string):number|undefined{
+  const key=normalizeGameTitle(title);
+  const known:Record<string,number>={
+    "lego batman 2 dc super heroes":213330,
+    "lego marvel super heroes":249130,
+    "lego star wars skywalker saga":920210,
+    "pragmata":3357650,
+    "beyond two souls":960990,
+    "beyond two soulsm":960990,
+  };
+  return known[key];
+}
+
 function dedupeGameItems(items:any[],sessions:any[]){
   const groups:any[][]=[];
   for(const item of items){
@@ -765,8 +781,10 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   },[remoteCover,photoUrl]);
   const displayPhotoUrl=remoteCover?(readyRemoteGameCoverUrl===photoUrl?photoUrl:undefined):photoUrl;
   const hasCustomCover=Boolean(path&&!String(path).includes("steamstatic.com"));
-  const steamHeaderUrl=steamGame?"https://cdn.akamai.steamstatic.com/steam/apps/"+steamGame.appid+"/header.jpg":undefined;
-  const steamPosterUrl=steamGame&&!hasCustomCover?"https://cdn.akamai.steamstatic.com/steam/apps/"+steamGame.appid+"/library_600x900_2x.jpg":undefined;
+  const knownSteamAppId=knownSteamAppIdForGame(String(item.title||""));
+  const coverAppId=hasCustomCover?undefined:(Number(steamGame?.appid)||knownSteamAppId);
+  const steamHeaderUrl=coverAppId?"https://cdn.akamai.steamstatic.com/steam/apps/"+coverAppId+"/header.jpg":undefined;
+  const steamPosterUrl=coverAppId?"https://cdn.akamai.steamstatic.com/steam/apps/"+coverAppId+"/library_600x900_2x.jpg":undefined;
   const cardCoverUrl=hasCustomCover?displayPhotoUrl:steamPosterUrl||displayPhotoUrl;
   const fallbackCoverUrl=steamPosterUrl?(displayPhotoUrl||steamHeaderUrl):undefined;
   const findGameCover=async()=>{
@@ -795,10 +813,10 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     }finally{setUploading(false);element.value="";}
   };
   return <article className="glass flex min-w-0 gap-3 overflow-hidden rounded-2xl p-3">
-    <div className="relative w-[76px] shrink-0">
-      <div className="aspect-[2/3] overflow-hidden rounded-xl border bg-muted shadow-sm">
-        {cardCoverUrl?<CoverLightbox src={cardCoverUrl} fallbackSrc={fallbackCoverUrl} alt={"Portada de "+item.title} title={item.title} imageClassName={"h-full w-full "+(steamPosterUrl?"object-contain":"object-cover")}/>:
-          <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-stone-800 via-slate-800 to-slate-950 p-2 text-center text-white">
+    <div className="relative h-[114px] w-[76px] shrink-0">
+      <div className="h-full w-full overflow-hidden rounded-xl border bg-muted shadow-sm">
+        {cardCoverUrl?<CoverLightbox src={cardCoverUrl} fallbackSrc={fallbackCoverUrl} alt={"Portada de "+item.title} title={item.title} triggerClassName="block h-full w-full max-h-full max-w-full cursor-zoom-in" imageClassName="block h-full w-full max-h-full max-w-full object-contain"/>:
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-stone-800 via-slate-800 to-slate-950 p-2 text-center text-white">
             <span className="text-2xl">{kindIcon(item.kind)}</span><span className="line-clamp-4 break-words text-[10px] font-semibold leading-tight">{item.title}</span>
           </div>}
       </div>
