@@ -319,23 +319,87 @@ async function steamAchievements(request: Request, env: Env) {
     playerUrl.searchParams.set("steamid", account.steamId);
     playerUrl.searchParams.set("appid", String(appid));
     playerUrl.searchParams.set("l", "spanish");
-    const playerResponse = await fetch(playerUrl.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+    const playerResponse = await fetch(playerUrl.toString(), {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(12000),
+    });
     let playerAchievements: any[] | null = null;
+    let rawStatsStatus: number | null = null;
+    let communityStatus: number | null = null;
+    let communityError: string | null = null;
     if (playerResponse.ok) {
       const payload = await playerResponse.json() as any;
-      if (payload?.playerstats?.success && Array.isArray(payload.playerstats.achievements)) playerAchievements = payload.playerstats.achievements;
+      const playerStats = payload?.playerstats;
+      if (playerStats?.success && Array.isArray(playerStats.achievements)) {
+        playerAchievements = playerStats.achievements;
+      }
     }
+
+    // Keep the secondary Web API fallback: some public profiles return raw stats
+    // even when GetPlayerAchievements rejects the same request.
+    if (playerAchievements === null) {
+      const statsUrl = new URL("https://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v2/");
+      statsUrl.searchParams.set("key", env.STEAM_API_KEY);
+      statsUrl.searchParams.set("steamid", account.steamId);
+      statsUrl.searchParams.set("appid", String(appid));
+      const statsResponse = await fetch(statsUrl.toString(), {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(12000),
+      });
+      rawStatsStatus = statsResponse.status;
+      if (statsResponse.ok) {
+        const payload = await statsResponse.json() as any;
+        const stats = payload?.playerstats?.stats;
+        if (Array.isArray(stats)) {
+          const achievementNames = new Set(schema.map((definition: any) => String(definition.name || "")).filter(Boolean));
+          const matchingStats = stats.filter((entry: any) => achievementNames.has(String(entry.name || "")));
+          if (matchingStats.length) {
+            playerAchievements = matchingStats.map((entry: any) => ({
+              apiname: String(entry.name),
+              achieved: Number(entry.value) > 0,
+              unlocktime: 0,
+            }));
+          }
+        }
+      }
+    }
+
+    // Steam Community's legacy XML can expose unlocks when both Web API calls fail.
     if (playerAchievements === null) {
       const communityUrl = new URL("https://steamcommunity.com/profiles/" + account.steamId + "/stats/" + appid + "/achievements/");
       communityUrl.searchParams.set("l", "english");
       communityUrl.searchParams.set("xml", "1");
-      const community = await fetch(communityUrl.toString(), {
-        headers: { Accept: "application/xml,text/xml;q=0.9,*/*;q=0.8", "User-Agent": "Mozilla/5.0 (compatible; PersonalOS/1.0)" },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (community.ok) playerAchievements = parseSteamCommunityAchievements(await community.text());
+      try {
+        const community = await fetch(communityUrl.toString(), {
+          headers: {
+            Accept: "application/xml,text/xml;q=0.9,*/*;q=0.8",
+            "User-Agent": "Mozilla/5.0 (compatible; PersonalOS/1.0)",
+          },
+          signal: AbortSignal.timeout(12000),
+        });
+        communityStatus = community.status;
+        if (community.ok) {
+          playerAchievements = parseSteamCommunityAchievements(await community.text());
+          if (playerAchievements === null) communityError = "Steam devolvió una respuesta sin datos XML de logros.";
+        } else {
+          communityError = "Steam Community respondió HTTP " + community.status + ".";
+        }
+      } catch (error) {
+        communityError = error instanceof Error ? error.message : "No se pudo consultar Steam Community.";
+      }
     }
-    if (playerAchievements === null) return unsupported("Steam publicó el catálogo, pero no entregó el progreso de este perfil. Comprueba la privacidad del juego en tu biblioteca.");
+
+    if (playerAchievements === null) {
+      const statuses = [
+        "GetPlayerAchievements: HTTP " + playerResponse.status,
+        "GetUserStatsForGame: " + (rawStatsStatus === null ? "sin respuesta" : "HTTP " + rawStatsStatus),
+        "Steam Community XML: " + (communityStatus === null ? "sin respuesta" : "HTTP " + communityStatus),
+      ];
+      const message = "El catálogo público sí está disponible, pero Steam no entregó el progreso de este perfil. " +
+        statuses.join(" · ") + (communityError ? " · " + communityError : "") +
+        ". Comprueba que los detalles de juegos y la privacidad de este juego permitan consultar el progreso.";
+      return unsupported(message);
+    }
     const playerByName = new Map(playerAchievements.map((item: any) => [String(item.apiname), item]));
     const achievements = schema.map((definition: any) => {
       const apiname = String(definition.name || "");
