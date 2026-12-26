@@ -1,22 +1,7 @@
--- PERSONAL OS · Allow 1, 2 or 3 columns per Habits/Activities category.
--- Additive and non-destructive. Preserves every current category and habit record.
--- Run only in the CURRENT Lovable Supabase project: eutrhjvdyrakrxmjemut.
--- Never run against zavxenmtlxmykkcoordr.
-
-begin;
-
-alter table public.habit_categories
-  add column if not exists layout_columns smallint not null default 1;
-
-alter table public.habit_categories
-  drop constraint if exists habit_categories_layout_columns_check;
-
-alter table public.habit_categories
-  add constraint habit_categories_layout_columns_check
-  check (layout_columns in (1, 2, 3));
-
-commit;
-
-select id, name, layout_columns
-from public.habit_categories
-order by position, created_at;
+-- SUPERSEDED: Legacy manual script superseded by supabase/migrations/20261225050000_notification_and_data_integrity_hardening.sql. This file is intentionally a no-op. The tracked migration owns the habit-category layout schema and supports 1, 2 or 3 columns.
+-- Do not execute or reapply this historical SQL file.
+DO $$
+BEGIN
+  RAISE NOTICE 'No changes applied: see supabase/migrations/20261225050000_notification_and_data_integrity_hardening.sql.';
+END
+$$;
