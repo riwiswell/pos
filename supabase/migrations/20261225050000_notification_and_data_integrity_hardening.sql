@@ -368,7 +368,30 @@ BEGIN
 END
 $fk_indexes$;
 
--- 8) Enforce a transaction-safe daily AI quota per authenticated user.
+-- 8) Make the habit-category layout part of the tracked schema.
+-- The app supports one, two or three columns. Earlier manual scripts differed
+-- on whether three columns were allowed; normalize the constraint without
+-- changing category records or their current layout preference.
+ALTER TABLE public.habit_categories
+  ADD COLUMN IF NOT EXISTS layout_columns smallint DEFAULT 1;
+
+UPDATE public.habit_categories
+   SET layout_columns = 1
+ WHERE layout_columns IS NULL;
+
+ALTER TABLE public.habit_categories
+  ALTER COLUMN layout_columns SET DEFAULT 1,
+  ALTER COLUMN layout_columns SET NOT NULL;
+
+ALTER TABLE public.habit_categories
+  DROP CONSTRAINT IF EXISTS habit_categories_layout_columns_check;
+
+ALTER TABLE public.habit_categories
+  ADD CONSTRAINT habit_categories_layout_columns_check
+  CHECK (layout_columns IN (1, 2, 3));
+
+-- 9) Enforce a transaction-safe daily AI quota per authenticated user.
+
 -- The advisory transaction lock prevents concurrent tabs/requests from racing
 -- past the daily limit. A failed AI call still consumes one reservation.
 
