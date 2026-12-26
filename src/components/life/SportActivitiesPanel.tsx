@@ -59,6 +59,36 @@ const SPORT_FILTERS: Array<{ value: SportType | "all"; label: string; Icon: Luci
   { value: "other", label: "Otros", Icon: Activity },
 ];
 
+type WatchActivity = { label: string; type: SportType };
+const WATCH_ACTIVITIES: WatchActivity[] = [
+  { label: "Fútbol", type: "football" }, { label: "Futsal", type: "football" },
+  { label: "Fútbol sala", type: "football" }, { label: "Ciclismo", type: "cycling" },
+  { label: "Ciclismo de ruta", type: "cycling" }, { label: "MTB", type: "cycling" },
+  { label: "Gravel", type: "cycling" }, { label: "Ciclismo indoor", type: "cycling" },
+  { label: "Spinning", type: "cycling" }, { label: "BMX", type: "cycling" },
+  { label: "Bicicleta eléctrica", type: "cycling" }, { label: "Correr", type: "running" },
+  { label: "Trail running", type: "running" }, { label: "Cinta de correr", type: "running" },
+  { label: "Carrera en pista", type: "running" }, { label: "Intervalos", type: "running" },
+  { label: "Caminata", type: "walking" }, { label: "Senderismo", type: "walking" },
+  { label: "Marcha deportiva", type: "walking" }, { label: "Natación", type: "swimming" },
+  { label: "Natación en piscina", type: "swimming" }, { label: "Aguas abiertas", type: "swimming" },
+  { label: "Fuerza", type: "strength" }, { label: "Musculación", type: "strength" },
+  { label: "Entrenamiento funcional", type: "strength" }, { label: "HIIT", type: "strength" },
+  { label: "CrossFit", type: "strength" }, { label: "Yoga", type: "strength" },
+  { label: "Pilates", type: "strength" }, { label: "Estiramientos", type: "strength" },
+  { label: "Elíptica", type: "strength" }, { label: "Remo", type: "strength" },
+  { label: "Escaladora", type: "strength" }, { label: "Entrenamiento en circuito", type: "strength" },
+  { label: "Saltos de cuerda", type: "strength" }, { label: "Tenis", type: "other" },
+  { label: "Pádel", type: "other" }, { label: "Bádminton", type: "other" },
+  { label: "Squash", type: "other" }, { label: "Baloncesto", type: "other" },
+  { label: "Voleibol", type: "other" }, { label: "Balonmano", type: "other" },
+  { label: "Golf", type: "other" }, { label: "Boxeo", type: "other" },
+  { label: "Artes marciales", type: "other" }, { label: "Baile", type: "other" },
+  { label: "Patinaje", type: "other" }, { label: "Esquí", type: "other" },
+  { label: "Snowboard", type: "other" }, { label: "Triatlón", type: "other" },
+  { label: "Otro ejercicio", type: "other" },
+];
+
 function resolvedSportType(item: Pick<SportActivity, "sport_type" | "activity_name">): SportType {
   if (item.sport_type !== "other") return item.sport_type;
   const normalized = item.activity_name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -156,9 +186,12 @@ export function SportActivitiesPanel() {
   const allActivities = activitiesQuery.data ?? [];
   const availableYears = Array.from(new Set(allActivities.map((item) => item.activity_date.slice(0, 4)))).sort((a, b) => b.localeCompare(a));
   const activities = allActivities.filter((item) => selectedYear === "all" || item.activity_date.startsWith(selectedYear));
-  const visibleActivities = selectedSport === "all"
+  const effectiveSelectedSport = selectedSport === "all" || activities.some((item) => resolvedSportType(item) === selectedSport)
+    ? selectedSport
+    : "all";
+  const visibleActivities = effectiveSelectedSport === "all"
     ? activities
-    : activities.filter((item) => resolvedSportType(item) === selectedSport);
+    : activities.filter((item) => resolvedSportType(item) === effectiveSelectedSport);
   const walking = activities.filter((item) => resolvedSportType(item) === "walking");
   const cycling = activities.filter((item) => resolvedSportType(item) === "cycling");
   const walkingMinutes = walking.reduce((sum, item) => sum + (item.duration_minutes ?? 0), 0);
@@ -169,10 +202,13 @@ export function SportActivitiesPanel() {
     strength: activities.filter((item) => item.sport_type === "strength").length,
   }), [activities]);
 
-  const chooseSport = (value: SportType) => {
-    setSportType(value);
-    setActivityName(SPORT_LABEL[value]);
+  const chooseActivity = (activity: WatchActivity) => {
+    setSportType(activity.type);
+    setActivityName(activity.label);
   };
+  const historyFilters = SPORT_FILTERS.filter(({ value }) =>
+    value === "all" || activities.some((item) => resolvedSportType(item) === value),
+  );
 
   return (
     <div className="space-y-4">
@@ -219,21 +255,30 @@ export function SportActivitiesPanel() {
           <p className="text-xs text-muted-foreground">Usa la fecha seleccionada en Vida o elige otra. Distancia, duración y calorías son opcionales.</p>
         </div>
         <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); saveActivity.mutate(); }}>
+          <div className="space-y-2 sm:col-span-2 lg:col-span-4">
+            <Label>Actividad · desliza para ver más ejercicios</Label>
+            <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2" role="group" aria-label="Selecciona un ejercicio">
+              {WATCH_ACTIVITIES.map((activity) => {
+                const Icon = SPORT_ICON[activity.type];
+                const selected = activityName === activity.label;
+                return (
+                  <button
+                    key={activity.label}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => chooseActivity(activity)}
+                    className={`flex min-h-10 shrink-0 snap-start items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition hover:border-primary ${selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-background/60 text-muted-foreground"}`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {activity.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="space-y-1">
             <Label htmlFor="sport-date">Fecha</Label>
             <Input id="sport-date" type="date" value={activityDate} onChange={(event) => setActivityDate(event.target.value)} required />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="sport-type">Actividad</Label>
-            <select id="sport-type" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={sportType} onChange={(event) => chooseSport(event.target.value as SportType)}>
-              <option value="football">Fútbol</option>
-              <option value="cycling">Ciclismo</option>
-              <option value="running">Correr</option>
-              <option value="walking">Caminata</option>
-              <option value="swimming">Natación</option>
-              <option value="strength">Entrenamiento de fuerza</option>
-              <option value="other">Otra actividad</option>
-            </select>
           </div>
           <div className="space-y-1">
             <Label htmlFor="sport-name">Nombre</Label>
@@ -294,17 +339,17 @@ export function SportActivitiesPanel() {
         )}
         {!activitiesQuery.isLoading && !activitiesQuery.isError && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {SPORT_FILTERS.map(({ value, label, Icon }) => {
+            <div className="flex snap-x gap-2 overflow-x-auto pb-2">
+              {historyFilters.map(({ value, label, Icon }) => {
                 const count = value === "all" ? activities.length : activities.filter((item) => resolvedSportType(item) === value).length;
-                const selected = selectedSport === value;
+                const selected = effectiveSelectedSport === value;
                 return (
                   <button
                     key={value}
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setSelectedSport(value)}
-                    className={`flex min-w-0 items-center gap-2 rounded-xl border p-3 text-left transition hover:border-primary ${selected ? "border-primary bg-primary/10" : "bg-background/50"}`}
+                    className={`flex min-w-[155px] shrink-0 snap-start items-center gap-2 rounded-xl border p-3 text-left transition hover:border-primary ${selected ? "border-primary bg-primary/10" : "bg-background/50"}`}
                   >
                     <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
                       <Icon className="h-4 w-4" />
@@ -322,7 +367,7 @@ export function SportActivitiesPanel() {
               <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
                 {activities.length === 0
                   ? "Todavía no hay actividades en este periodo."
-                  : `Todavía no hay registros de ${SPORT_LABEL[selectedSport as SportType].toLowerCase()} en este periodo.`}
+                  : `Todavía no hay registros de ${SPORT_LABEL[effectiveSelectedSport as SportType].toLowerCase()} en este periodo.`}
               </p>
             )}
 
