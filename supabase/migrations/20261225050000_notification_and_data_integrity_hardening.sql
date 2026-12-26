@@ -286,7 +286,7 @@ RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $ai_quota$
 DECLARE
   v_user_id uuid := auth.uid();
   v_day_start timestamptz;
@@ -323,7 +323,7 @@ BEGIN
 
   RETURN v_run_id;
 END
-$$;
+$ai_quota$;
 
 REVOKE ALL ON FUNCTION public.claim_personal_os_ai_run(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_personal_os_ai_run(text) TO authenticated;
