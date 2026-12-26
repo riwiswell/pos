@@ -54,13 +54,16 @@ class HealthConnectActivity : ComponentActivity() {
                 val sessions = readAll(ExerciseSessionRecord::class, range)
                 val distances = if (distancePermission in grantedPermissions) readAll(DistanceRecord::class, range) else emptyList()
                 val calories = if (caloriesPermission in grantedPermissions) readAll(TotalCaloriesBurnedRecord::class, range) else emptyList()
+                val samsungSessions = sessions.filter { it.metadata.dataOrigin.packageName == "com.sec.android.app.shealth" }
+                val samsungDistances = distances.filter { it.metadata.dataOrigin.packageName == "com.sec.android.app.shealth" }
+                val samsungCalories = calories.filter { it.metadata.dataOrigin.packageName == "com.sec.android.app.shealth" }
                 val output = JSONArray()
                 val zone = ZoneId.systemDefault()
-                sessions.forEach { session ->
+                samsungSessions.forEach { session ->
                     val minutes = Duration.between(session.startTime, session.endTime).toMinutes().toInt().coerceAtLeast(0)
                     if (minutes == 0) return@forEach
-                    val meters = distances.filter { it.startTime < session.endTime && it.endTime > session.startTime }.sumOf { it.distance.inMeters }
-                    val kcal = calories.filter { it.startTime < session.endTime && it.endTime > session.startTime }.sumOf { it.energy.inKilocalories }.toInt()
+                    val meters = samsungDistances.filter { it.startTime < session.endTime && it.endTime > session.startTime }.sumOf { it.distance.inMeters }
+                    val kcal = samsungCalories.filter { it.startTime < session.endTime && it.endTime > session.startTime }.sumOf { it.energy.inKilocalories }.toInt()
                     val sport = when (session.exerciseType) {
                         ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "cycling"
                         ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "running"
