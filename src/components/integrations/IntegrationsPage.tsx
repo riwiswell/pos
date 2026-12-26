@@ -162,7 +162,7 @@ export function IntegrationsPage() {
             </div>
             <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">Integración incluida</span>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">Conecta y actualiza tu biblioteca desde aquí. Los juegos, tiempos y logros aparecen en Ocio Digital.</p>
+          <p className="mt-3 text-sm text-muted-foreground">Actualiza tu biblioteca desde aquí. Los juegos, tiempos y logros aparecen en Ocio Digital.</p>
           {steamSummary && <p className="mt-2 text-xs text-muted-foreground">{steamSummary.games.toLocaleString("es-CO")} juegos · {(steamSummary.minutes / 60).toLocaleString("es-CO", { maximumFractionDigits: 1 })} h registradas en Steam.</p>}
           <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => void syncSteam()} disabled={steamBusy}><RefreshCw className={"mr-1.5 h-4 w-4 " + (steamBusy ? "animate-spin" : "")} />{steamBusy ? "Sincronizando…" : "Sincronizar Steam"}</Button><a href="/ocio" className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4">Abrir Ocio Digital <ExternalLink className="h-3.5 w-3.5" /></a></div>
         </article>
@@ -176,12 +176,12 @@ export function IntegrationsPage() {
           </div>
           {strava?.connected
             ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span>
-            : <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{loading ? "Consultando…" : strava?.configured ? "Sin conectar" : "Configuración pendiente"}</span>}
+            : <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{loading ? "Consultando…" : strava?.configured && !strava?.needsMigration ? "Sin conectar" : "No disponible todavía"}</span>}
         </div>
 
         {loading ? <p className="text-sm text-muted-foreground">Consultando el estado de tu cuenta…</p> : null}
-        {!loading && strava?.needsMigration && <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Falta crear la estructura segura de Strava en la base de datos original de POS. Ejecuta la migración indicada en el repositorio antes de conectar la cuenta.</p>}
-        {!loading && strava && !strava.configured && <p className="text-sm text-muted-foreground">El conector ya está incluido en POS, pero falta registrar las credenciales de la aplicación Strava como secretos del Worker de Cloudflare. Hasta completar ese paso, el botón de autorización permanece desactivado.</p>}
+        {!loading && strava?.needsMigration && <p className="rounded-lg border p-3 text-sm text-muted-foreground">Esta conexión todavía no está disponible. Estamos preparando el servicio para que puedas activarlo.</p>}
+        {!loading && strava && !strava.configured && <p className="text-sm text-muted-foreground">Strava todavía no está disponible para conectar. Estamos preparando esta integración.</p>}
 
         {strava?.connected && (
           <div className="space-y-3">
@@ -212,9 +212,9 @@ export function IntegrationsPage() {
         <p className="text-[11px] text-muted-foreground">En Samsung Health, activa el uso compartido con Health Connect. Se importan entrenamientos de los últimos 12 meses que provengan de Samsung Health. No se modifican datos del reloj.</p>
       </section>
       <section className="glass space-y-3 rounded-2xl p-4"><h2 className="font-semibold">Otras plataformas</h2><div className="grid gap-3 sm:grid-cols-2">
-        <article className="rounded-xl border p-3"><h3 className="font-medium">Garmin Connect</h3><p className="mt-1 text-sm text-muted-foreground">Conexión pendiente de habilitación oficial.</p></article>
-        <article className="rounded-xl border p-3"><h3 className="font-medium">Google Fit / Fitbit</h3><p className="mt-1 text-sm text-muted-foreground">Conexión pendiente de habilitación.</p></article>
-        <article className="rounded-xl border p-3"><h3 className="font-medium">Nike Run Club</h3><p className="mt-1 text-sm text-muted-foreground">Importación pendiente.</p></article>
+        <article className="rounded-xl border p-3"><h3 className="font-medium">Garmin Connect</h3><p className="mt-1 text-sm text-muted-foreground">Próximamente.</p></article>
+        <article className="rounded-xl border p-3"><h3 className="font-medium">Google Fit / Fitbit</h3><p className="mt-1 text-sm text-muted-foreground">Próximamente.</p></article>
+        <article className="rounded-xl border p-3"><h3 className="font-medium">Nike Run Club</h3><p className="mt-1 text-sm text-muted-foreground">Próximamente.</p></article>
         <article className="rounded-xl border p-3"><h3 className="font-medium">adidas Running</h3><p className="mt-1 text-sm text-muted-foreground">Importación pendiente.</p></article>
       </div></section>
 
