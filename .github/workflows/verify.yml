@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/vida-deportes-strava-unificado-20261225]
   workflow_dispatch:
 
 jobs:
