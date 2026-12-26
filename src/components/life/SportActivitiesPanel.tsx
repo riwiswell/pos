@@ -61,9 +61,9 @@ const SPORT_FILTERS: Array<{ value: SportType | "all"; label: string; Icon: Luci
 
 function resolvedSportType(item: Pick<SportActivity, "sport_type" | "activity_name">): SportType {
   if (item.sport_type !== "other") return item.sport_type;
-  const normalized = item.activity_name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
-  if (/\\b(futbol|football|soccer)\\b/.test(normalized)) return "football";
-  if (/\\b(correr|carrera|running|run)\\b/.test(normalized)) return "running";
+  const normalized = item.activity_name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(futbol|football|soccer)\b/.test(normalized)) return "football";
+  if (/\b(correr|carrera|running|run)\\b/.test(normalized)) return "running";
   return "other";
 }
 
