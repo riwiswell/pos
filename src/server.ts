@@ -766,7 +766,7 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
  if(request.method!=="GET")return json({error:"Método no permitido"},405);
  const user=await userFromBearer(request,env);
  if(!user)return json({error:"Tu sesión del POS no es válida. Inicia sesión de nuevo."},401);
- const account=steamAccountForRequest(request,user);
+ const account=steamAccountForRequest(request,env,user);
  if(!account)return json({error:"Esta biblioteca adicional está habilitada únicamente para tu usuario de POS."},403);
  const steamId=account.steamId;
  if(!env.STEAM_API_KEY)return json({error:"La clave de Steam no está disponible en el servidor."},503);
