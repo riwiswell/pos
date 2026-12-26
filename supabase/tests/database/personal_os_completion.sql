@@ -1,6 +1,6 @@
 begin;
 
-select plan(102);
+select plan(104);
 
 select has_table('public','relationships','relationships exists');
 select has_column('public','relationships','contact_frequency_days','relationship frequency exists');
@@ -324,6 +324,15 @@ select ok((
        and pg_get_constraintdef(oid) like '%unconfirmed%'
   )
 ), 'old medication doses can be stored as neutral unconfirmed records');
+
+select ok(has_function_privilege('authenticated','public.claim_personal_os_ai_run(text)','EXECUTE'),
+  'authenticated users can reserve an AI run through the quota function');
+select ok(
+  has_table_privilege('authenticated','public.ai_runs','SELECT')
+  and not has_table_privilege('authenticated','public.ai_runs','INSERT')
+  and not has_table_privilege('authenticated','public.ai_runs','UPDATE')
+  and not has_table_privilege('authenticated','public.ai_runs','DELETE'),
+  'AI run quota ledger is read-only to clients');
 
 select * from finish();
 rollback;
