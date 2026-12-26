@@ -599,8 +599,8 @@ alter table public.learning_items
   add constraint learning_items_target_pages_check
   check (target_pages is null or target_pages > 0);
 
--- Correct Ricardo's imported copy: 1,022 pages is the actual book length;
--- 712 pages remains his intermediate target, not the book's end.
+-- Correct the previously imported book record: 1,022 pages is the actual book length;
+-- 712 pages remains an intermediate target, not the book's end.
 update public.learning_items li
 set total_pages = 1022,
     target_pages = 712,
@@ -609,7 +609,7 @@ where li.kind = 'book'
   and lower(trim(li.title)) = lower('La historia del arte')
   and li.user_id = (
     select u.id from auth.users u
-    where lower(u.email) = lower('riwiswell@gmail.com')
+    where u.id = nullif(current_setting('pos.owner_user_id', true), '')::uuid
     limit 1
   );
 
@@ -632,7 +632,7 @@ where li.kind = 'book'
   and lower(trim(li.title)) like '%el hombre en busca de sentido%'
   and li.user_id = (
     select u.id from auth.users u
-    where lower(u.email) = lower('riwiswell@gmail.com')
+    where u.id = nullif(current_setting('pos.owner_user_id', true), '')::uuid
     limit 1
   );
 
