@@ -43,7 +43,7 @@ export function IntegrationsPage() {
     if (!token) { setLoading(false); return; }
     setError("");
     try {
-      setStrava(await api("/api/strava/status"));
+      setStrava(await api("/api/strava/status") as StravaStatus);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo consultar Strava.");
     } finally {
