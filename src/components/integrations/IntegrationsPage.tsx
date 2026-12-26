@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  CheckCircle2,
   Cloud,
   ExternalLink,
   Gamepad2,
@@ -191,7 +190,7 @@ export function IntegrationsPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta los juegos de tu perfil, las horas registradas, la última actividad y los logros que Steam permite mostrar.</p></div>
-            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Ocio → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS. No necesitas compartir tu contraseña: el perfil y los detalles de juegos deben estar visibles para poder consultarlos.</p></div>
+            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Ocio → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS. También puedes agregar juegos seleccionados de una biblioteca familiar desde Ocio. No necesitas compartir tu contraseña: el perfil y los detalles de juegos deben estar visibles para poder consultarlos.</p></div>
           </div>
           {steam && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Juegos recibidos</p><p className="text-lg font-semibold tabular-nums">{Number(steam.game_count || steam.games?.length || 0).toLocaleString("es-CO")}</p></div>
