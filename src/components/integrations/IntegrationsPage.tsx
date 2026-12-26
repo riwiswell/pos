@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, CheckCircle2, Cloud, ExternalLink, Gamepad2, Link2, RefreshCw, ShieldCheck, Smartphone, Watch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
 
+
+declare global { interface Window { PosHealthConnect?: { connect: () => void; isAvailable: () => boolean } } }
+type HealthConnectPayload = { error?: string; sessions?: Array<{id:string;activity_date:string;activity_time:string;sport_type:string;activity_name:string;duration_minutes:number;distance_km:number|null;calories_kcal:number|null}> };
 
 type StravaStatus = {
   configured: boolean;
@@ -29,6 +33,8 @@ export function IntegrationsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [healthConnectAvailable, setHealthConnectAvailable] = useState(false);
+  const [healthConnectBusy, setHealthConnectBusy] = useState(false);
 
   const api = useCallback(async (path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: Record<string, unknown>) => {
     if (!token) throw new Error("Inicia sesión de nuevo para administrar tus conexiones.");
@@ -64,7 +70,23 @@ export function IntegrationsPage() {
     }
   }, []);
 
-  useEffect(() => { void loadStatus(); }, [loadStatus]);
+  useEffect(() => { void loadStatus(); setHealthConnectAvailable(Boolean(window.PosHealthConnect?.isAvailable())); }, [loadStatus]);
+  useEffect(() => {
+    const receive = async (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      let payload: HealthConnectPayload;
+      try { payload = JSON.parse(detail || "{}") as HealthConnectPayload; } catch { setError("No se pudo interpretar la información recibida del teléfono."); setHealthConnectBusy(false); return; }
+      if (payload.error) { setError(payload.error); setHealthConnectBusy(false); return; }
+      const rows = (payload.sessions || []).map((item) => ({ user_id: session?.user?.id, activity_date: item.activity_date, activity_time: item.activity_time || null, sport_type: item.sport_type, activity_name: item.activity_name, duration_minutes: item.duration_minutes, distance_km: item.distance_km, calories_kcal: item.calories_kcal, notes: "Importado desde Samsung Health / Galaxy Watch.", source: "health_connect", source_record_id: "health-connect:" + item.id })).filter((item) => item.user_id);
+      if (!rows.length) { setNotice("No se encontraron entrenamientos nuevos en el periodo disponible."); setHealthConnectBusy(false); return; }
+      const { error: saveError } = await (supabase as any).from("sport_activities").upsert(rows, { onConflict: "user_id,source_record_id", ignoreDuplicates: true });
+      if (saveError) setError("No se pudieron guardar las actividades. " + saveError.message);
+      else setNotice(rows.length + " entrenamientos importados a Deportes. El historial existente se conservó.");
+      setHealthConnectBusy(false);
+    };
+    window.addEventListener("pos-health-connect-result", receive);
+    return () => window.removeEventListener("pos-health-connect-result", receive);
+  }, [session?.user?.id]);
 
   const connectStrava = async () => {
     setBusy(true); setError("");
@@ -170,39 +192,18 @@ export function IntegrationsPage() {
         <p className="text-[11px] text-muted-foreground">POS solicita permiso de lectura. No publica, modifica ni elimina entrenamientos en Strava. Al desconectar, Strava revoca el permiso y el historial ya importado se conserva.</p>
       </section>
 
-      <section className="space-y-3">
-        <div><h2 className="font-semibold">Otras integraciones de salud y deporte</h2><p className="text-xs text-muted-foreground">Estas conexiones están identificadas en el centro para que puedas ver qué falta para cada una. No se muestran como conectadas hasta contar con una integración real.</p></div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center gap-2"><Watch className="h-5 w-5 text-primary" /><h3 className="font-semibold">Samsung Health / Galaxy Watch</h3></div>
-            <p className="text-sm text-muted-foreground">Requiere un puente Android nativo con Samsung Health Data SDK. No es posible leer los datos directamente desde esta página web.</p>
-            <a className="inline-flex items-center gap-1 text-xs text-primary underline" href="https://developer.samsung.com/health/data/" target="_blank" rel="noreferrer">Documentación oficial <ExternalLink className="h-3 w-3" /></a>
-          </article>
-          <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center gap-2"><Smartphone className="h-5 w-5 text-primary" /><h3 className="font-semibold">Android Health Connect</h3></div>
-            <p className="text-sm text-muted-foreground">Puede reunir actividades de apps y relojes compatibles. POS necesita un componente Android nativo para solicitar permisos y leer ese almacén local.</p>
-            <a className="inline-flex items-center gap-1 text-xs text-primary underline" href="https://developer.android.com/health-and-fitness/health-connect" target="_blank" rel="noreferrer">Documentación oficial <ExternalLink className="h-3 w-3" /></a>
-          </article>
-          <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center gap-2"><Watch className="h-5 w-5 text-primary" /><h3 className="font-semibold">Garmin Connect</h3></div>
-            <p className="text-sm text-muted-foreground">Garmin ofrece API personales y programas para desarrolladores, pero requieren habilitar acceso y credenciales propias antes de conectar usuarios.</p>
-            <a className="inline-flex items-center gap-1 text-xs text-primary underline" href="https://developer.garmin.com/gc-developer-program/" target="_blank" rel="noreferrer">Programa oficial de Garmin <ExternalLink className="h-3 w-3" /></a>
-          </article>
-          <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center gap-2"><Cloud className="h-5 w-5 text-primary" /><h3 className="font-semibold">Google Health / Fitbit</h3></div>
-            <p className="text-sm text-muted-foreground">La conexión se debe hacer mediante OAuth y los permisos de la API disponible para la cuenta. Todavía no está activada en POS.</p>
-            <a className="inline-flex items-center gap-1 text-xs text-primary underline" href="https://developers.google.com/health" target="_blank" rel="noreferrer">Documentación de Google Health <ExternalLink className="h-3 w-3" /></a>
-          </article>
-          <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center gap-2"><Activity className="h-5 w-5 text-primary" /><h3 className="font-semibold">Nike Run Club</h3></div>
-            <p className="text-sm text-muted-foreground">No hay una conexión oficial directa implementada en POS. La alternativa es incorporar importación de entrenamientos exportados.</p>
-          </article>
-          <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center gap-2"><Activity className="h-5 w-5 text-primary" /><h3 className="font-semibold">adidas Running</h3></div>
-            <p className="text-sm text-muted-foreground">No hay una conexión oficial directa implementada en POS. La alternativa es incorporar importación de entrenamientos exportados.</p>
-          </article>
-        </div>
+      <section className="glass space-y-3 rounded-2xl p-4">
+        <div className="flex items-center gap-2"><Watch className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Samsung Health y Galaxy Watch</h2><p className="text-xs text-muted-foreground">Entrenamientos del reloj y del teléfono · solo lectura</p></div></div>
+        <p className="text-sm text-muted-foreground">Conecta Samsung Health para importar tus entrenamientos a Deportes. Tú eliges qué permisos compartir y puedes revocarlos cuando quieras.</p>
+        {healthConnectAvailable ? <Button size="sm" onClick={() => { setHealthConnectBusy(true); setError(""); setNotice(""); window.PosHealthConnect?.connect(); }} disabled={healthConnectBusy}><Watch className="mr-1.5 h-4 w-4" />{healthConnectBusy ? "Esperando autorización…" : "Conectar Samsung Health"}</Button> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">Esta conexión está disponible desde la aplicación Android de Personal OS.</p>}
+        <p className="text-[11px] text-muted-foreground">Se importan entrenamientos de los últimos 12 meses. No se modifican datos del reloj ni de Samsung Health.</p>
       </section>
+      <section className="glass space-y-3 rounded-2xl p-4"><h2 className="font-semibold">Otras plataformas</h2><div className="grid gap-3 sm:grid-cols-2">
+        <article className="rounded-xl border p-3"><h3 className="font-medium">Garmin Connect</h3><p className="mt-1 text-sm text-muted-foreground">Conexión pendiente de habilitación oficial.</p></article>
+        <article className="rounded-xl border p-3"><h3 className="font-medium">Google Fit / Fitbit</h3><p className="mt-1 text-sm text-muted-foreground">Conexión pendiente de habilitación.</p></article>
+        <article className="rounded-xl border p-3"><h3 className="font-medium">Nike Run Club</h3><p className="mt-1 text-sm text-muted-foreground">Importación pendiente.</p></article>
+        <article className="rounded-xl border p-3"><h3 className="font-medium">adidas Running</h3><p className="mt-1 text-sm text-muted-foreground">Importación pendiente.</p></article>
+      </div></section>
 
       <section className="rounded-2xl border border-border/70 p-4">
         <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" /><h2 className="font-semibold">Privacidad de las conexiones</h2></div>
