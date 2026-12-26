@@ -35,7 +35,7 @@ android {
 
     defaultConfig {
         applicationId = "com.riwiswell.personalos"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = androidBuildNumber
         versionName = "1.0.$androidBuildNumber"
