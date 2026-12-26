@@ -248,3 +248,20 @@ ALTER TABLE public.personal_shared_goals
 ALTER TABLE public.personal_shared_goals
   ADD CONSTRAINT personal_shared_goals_created_by_fkey
   FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+-- 6) Close very old unconfirmed doses without falsely marking them taken/skipped.
+-- They remain in history as "unconfirmed", do not affect stock/XP, and can later
+-- be explicitly corrected by the user. Current/future doses remain actionable.
+ALTER TABLE public.medication_doses
+  DROP CONSTRAINT IF EXISTS medication_doses_status_check;
+ALTER TABLE public.medication_doses
+  ADD CONSTRAINT medication_doses_status_check
+  CHECK (status IN ('pending','taken','skipped','snoozed','unconfirmed'));
+
+UPDATE public.medication_doses
+   SET status = 'unconfirmed',
+       snoozed_until = NULL,
+       updated_at = now()
+ WHERE status IN ('pending','snoozed')
+   AND COALESCE(snoozed_until, scheduled_at) < now() - interval '7 days';
