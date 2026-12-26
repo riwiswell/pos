@@ -237,7 +237,7 @@ public class MainActivity extends Activity {
         if (requestCode == HEALTH_CONNECT_REQUEST) {
             if (webView == null) return;
             String payload = data == null ? null : data.getStringExtra("health_connect_result");
-            if (resultCode != RESULT_OK || payload == null) payload = "{\\\"error\\\":\\\"No se pudo leer la actividad compartida desde el teléfono.\\\"}";
+            if (payload == null) payload = "{\\\"error\\\":\\\"No se pudo leer la actividad compartida desde el teléfono.\\\"}";
             webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('pos-health-connect-result',{detail:" + org.json.JSONObject.quote(payload) + "}));", null);
             return;
         }
