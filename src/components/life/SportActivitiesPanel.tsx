@@ -186,9 +186,12 @@ export function SportActivitiesPanel() {
   const allActivities = activitiesQuery.data ?? [];
   const availableYears = Array.from(new Set(allActivities.map((item) => item.activity_date.slice(0, 4)))).sort((a, b) => b.localeCompare(a));
   const activities = allActivities.filter((item) => selectedYear === "all" || item.activity_date.startsWith(selectedYear));
-  const visibleActivities = selectedSport === "all"
+  const effectiveSelectedSport = selectedSport === "all" || activities.some((item) => resolvedSportType(item) === selectedSport)
+    ? selectedSport
+    : "all";
+  const visibleActivities = effectiveSelectedSport === "all"
     ? activities
-    : activities.filter((item) => resolvedSportType(item) === selectedSport);
+    : activities.filter((item) => resolvedSportType(item) === effectiveSelectedSport);
   const walking = activities.filter((item) => resolvedSportType(item) === "walking");
   const cycling = activities.filter((item) => resolvedSportType(item) === "cycling");
   const walkingMinutes = walking.reduce((sum, item) => sum + (item.duration_minutes ?? 0), 0);
@@ -339,7 +342,7 @@ export function SportActivitiesPanel() {
             <div className="flex snap-x gap-2 overflow-x-auto pb-2">
               {historyFilters.map(({ value, label, Icon }) => {
                 const count = value === "all" ? activities.length : activities.filter((item) => resolvedSportType(item) === value).length;
-                const selected = selectedSport === value;
+                const selected = effectiveSelectedSport === value;
                 return (
                   <button
                     key={value}
@@ -364,7 +367,7 @@ export function SportActivitiesPanel() {
               <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
                 {activities.length === 0
                   ? "Todavía no hay actividades en este periodo."
-                  : `Todavía no hay registros de ${SPORT_LABEL[selectedSport as SportType].toLowerCase()} en este periodo.`}
+                  : `Todavía no hay registros de ${SPORT_LABEL[effectiveSelectedSport as SportType].toLowerCase()} en este periodo.`}
               </p>
             )}
 

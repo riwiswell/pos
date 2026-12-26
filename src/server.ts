@@ -893,7 +893,7 @@ async function decryptStravaToken(secret:string,value:string){
 function stravaRedirect(request:Request,result:"connected"|"error"|"denied"){
  const target=new URL("/integraciones",request.url);target.searchParams.set("strava",result);return Response.redirect(target.toString(),302);
 }
-function stravaSportCategory(sportValue:string):SportActivity["sport_type"]{
+function stravaSportCategory(sportValue:string):"football"|"cycling"|"running"|"walking"|"swimming"|"strength"|"other"{
  const value=String(sportValue||"").replace(/[^a-z]/gi,"").toLowerCase();
  if(["soccer","football","futsal"].includes(value))return "football";
  if(["ride","mountainbikeride","gravelride","ebikeride","emountainbikeride","virtualride","velomobile","handcycle","cyclocross"].includes(value))return "cycling";
