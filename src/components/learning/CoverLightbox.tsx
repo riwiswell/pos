@@ -6,7 +6,7 @@ export function CoverLightbox({
   alt,
   title,
   fallbackSrc,
-  triggerClassName = "h-full w-full cursor-zoom-in",
+  triggerClassName = "block h-full w-full min-h-0 min-w-0 overflow-hidden cursor-zoom-in",
   imageClassName = "h-full w-full object-cover",
 }: {
   src: string;
@@ -26,12 +26,30 @@ export function CoverLightbox({
     <Dialog open={open} onOpenChange={setOpen}>
       <button
         type="button"
-        className={triggerClassName}
+        className={"block h-full w-full min-h-0 min-w-0 overflow-hidden " + triggerClassName}
         aria-label={"Ver portada ampliada: " + title}
         title="Ver imagen ampliada"
         onClick={() => setOpen(true)}
       >
-        <img src={imageSrc} alt={alt} loading="eager" decoding="async" onError={useFallback} className={imageClassName} />
+        <img
+          src={imageSrc}
+          alt={alt}
+          loading="eager"
+          decoding="async"
+          onError={useFallback}
+          className={"block h-full w-full min-h-0 min-w-0 max-h-full max-w-full " + imageClassName}
+          style={{
+            display: "block",
+            width: "100%",
+            height: "100%",
+            minWidth: 0,
+            minHeight: 0,
+            maxWidth: "100%",
+            maxHeight: "100%",
+            objectFit: imageClassName.split(/\s+/).includes("object-contain") ? "contain" : "cover",
+            objectPosition: "center",
+          }}
+        />
       </button>
       <DialogContent className="flex max-h-[94vh] w-[min(96vw,1000px)] max-w-[96vw] flex-col items-center justify-center gap-2 border-0 bg-black/95 p-3 text-white shadow-2xl sm:rounded-2xl">
         <DialogTitle className="sr-only">{title}</DialogTitle>
