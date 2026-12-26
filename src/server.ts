@@ -694,11 +694,23 @@ async function handleSteamLibrary(request:Request,env:Env):Promise<Response>{
   endpoint.searchParams.set("include_played_free_games","1");
   endpoint.searchParams.set("format","json");
   const response=await fetch(endpoint.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
-  if(!response.ok)return json({error:"Steam respondió con el estado "+response.status+". Intenta sincronizar de nuevo."},502);
+  if(response.status===401){
+   return json({
+    code:"steam_api_key_invalid",
+    error:"Steam rechazó la clave Web API configurada en POS (HTTP 401). No es un error de privacidad del perfil. Registra una clave activa en steamcommunity.com/dev/apikey y reemplaza el secreto STEAM_API_KEY del Worker pos en Cloudflare."
+   },502);
+  }
+  if(response.status===403){
+   return json({
+    code:"steam_profile_private",
+    error:"Steam denegó el acceso a la biblioteca (HTTP 403). Comprueba que el perfil y los detalles de juegos estén configurados como públicos."
+   },502);
+  }
+  if(!response.ok)return json({code:"steam_upstream_error",error:"Steam respondió con el estado "+response.status+". Intenta sincronizar de nuevo."},502);
   const payload=await response.json() as any;
   const result=payload?.response;
   if(!result||typeof result.game_count!=="number"||!Array.isArray(result.games)){
-   return json({error:"Steam no entregó la biblioteca. Comprueba que el perfil y los detalles de juegos estén configurados como públicos."},403);
+   return json({code:"steam_profile_private",error:"Steam no entregó la biblioteca. Comprueba que el perfil y los detalles de juegos estén configurados como públicos."},403);
   }
   const games=result.games.map((game:any)=>({
    appid:Number(game.appid),name:String(game.name||("Juego "+game.appid)),
