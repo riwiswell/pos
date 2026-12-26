@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Bike, Footprints, Plus, Waves } from "lucide-react";
+import { Activity, Bike, Dumbbell, Footprints, Goal, Plus, Waves } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { useGlobalDate } from "@/hooks/use-global-date";
 
 const db = supabase as any;
 
-type SportType = "walking" | "cycling" | "swimming" | "strength" | "other";
+type SportType = "football" | "cycling" | "running" | "walking" | "swimming" | "strength" | "other";
 type SportActivity = {
   id: string;
   activity_date: string;
@@ -28,12 +29,43 @@ type SportActivity = {
 };
 
 const SPORT_LABEL: Record<SportType, string> = {
+  football: "Fútbol",
+  cycling: "Ciclismo",
+  running: "Correr",
   walking: "Caminata",
-  cycling: "Bicicleta",
   swimming: "Natación",
-  strength: "Ejercicio funcional",
+  strength: "Entrenamiento de fuerza",
   other: "Otra actividad",
 };
+
+const SPORT_ICON: Record<SportType, LucideIcon> = {
+  football: Goal,
+  cycling: Bike,
+  running: Footprints,
+  walking: Footprints,
+  swimming: Waves,
+  strength: Dumbbell,
+  other: Activity,
+};
+
+const SPORT_FILTERS: Array<{ value: SportType | "all"; label: string; Icon: LucideIcon }> = [
+  { value: "all", label: "Todos · Historial", Icon: Activity },
+  { value: "football", label: "Fútbol", Icon: Goal },
+  { value: "cycling", label: "Ciclismo", Icon: Bike },
+  { value: "running", label: "Correr", Icon: Footprints },
+  { value: "walking", label: "Caminata", Icon: Footprints },
+  { value: "swimming", label: "Natación", Icon: Waves },
+  { value: "strength", label: "Fuerza", Icon: Dumbbell },
+  { value: "other", label: "Otros", Icon: Activity },
+];
+
+function resolvedSportType(item: Pick<SportActivity, "sport_type" | "activity_name">): SportType {
+  if (item.sport_type !== "other") return item.sport_type;
+  const normalized = item.activity_name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(futbol|football|soccer)\b/.test(normalized)) return "football";
+  if (/\b(correr|carrera|running|run)\b/.test(normalized)) return "running";
+  return "other";
+}
 
 function localDateLabel(value: string) {
   return new Intl.DateTimeFormat("es-CO", {
@@ -62,6 +94,8 @@ export function SportActivitiesPanel() {
   const queryClient = useQueryClient();
   const year = date.slice(0, 4);
   const [activityDate, setActivityDate] = useState(date);
+  const [selectedYear, setSelectedYear] = useState<string>(date.slice(0, 4));
+  const [selectedSport, setSelectedSport] = useState<SportType | "all">("all");
   const [activityTime, setActivityTime] = useState("");
   const [sportType, setSportType] = useState<SportType>("walking");
   const [activityName, setActivityName] = useState("Caminata");
@@ -71,14 +105,13 @@ export function SportActivitiesPanel() {
   const [notes, setNotes] = useState("");
 
   useEffect(() => setActivityDate(date), [date]);
+  useEffect(() => setSelectedYear(date.slice(0, 4)), [date]);
 
   const activitiesQuery = useQuery({
-    queryKey: ["sport-activities", user?.id, year],
+    queryKey: ["sport-activities", user?.id, "all-years"],
     queryFn: async () => {
       const { data, error } = await db.from("sport_activities")
         .select("id,activity_date,activity_time,sport_type,activity_name,duration_minutes,distance_km,calories_kcal,notes,source")
-        .gte("activity_date", `${year}-01-01`)
-        .lte("activity_date", `${year}-12-31`)
         .order("activity_date", { ascending: false })
         .order("activity_time", { ascending: false });
       if (error) throw error;
@@ -120,9 +153,14 @@ export function SportActivitiesPanel() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo guardar la actividad."),
   });
 
-  const activities = activitiesQuery.data ?? [];
-  const walking = activities.filter((item) => item.sport_type === "walking");
-  const cycling = activities.filter((item) => item.sport_type === "cycling");
+  const allActivities = activitiesQuery.data ?? [];
+  const availableYears = Array.from(new Set(allActivities.map((item) => item.activity_date.slice(0, 4)))).sort((a, b) => b.localeCompare(a));
+  const activities = allActivities.filter((item) => selectedYear === "all" || item.activity_date.startsWith(selectedYear));
+  const visibleActivities = selectedSport === "all"
+    ? activities
+    : activities.filter((item) => resolvedSportType(item) === selectedSport);
+  const walking = activities.filter((item) => resolvedSportType(item) === "walking");
+  const cycling = activities.filter((item) => resolvedSportType(item) === "cycling");
   const walkingMinutes = walking.reduce((sum, item) => sum + (item.duration_minutes ?? 0), 0);
   const walksWithoutDuration = walking.filter((item) => item.duration_minutes == null).length;
   const cyclingKm = cycling.reduce((sum, item) => sum + (item.distance_km ?? 0), 0);
@@ -148,7 +186,7 @@ export function SportActivitiesPanel() {
         </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border p-3">
-            <p className="text-xs text-muted-foreground">Actividades en {year}</p>
+            <p className="text-xs text-muted-foreground">Actividades en {selectedYear === "all" ? "todos los años" : selectedYear}</p>
             <p className="text-2xl font-semibold tabular-nums">{activities.length}</p>
           </div>
           <div className="rounded-xl border p-3">
@@ -157,7 +195,7 @@ export function SportActivitiesPanel() {
             <p className="text-[11px] text-muted-foreground">Meta anual: 250 min</p>
           </div>
           <div className="rounded-xl border p-3">
-            <p className="text-xs text-muted-foreground">Distancia en bicicleta</p>
+            <p className="text-xs text-muted-foreground">Distancia en ciclismo</p>
             <p className="text-2xl font-semibold tabular-nums">{cyclingKm.toLocaleString("es-CO", { maximumFractionDigits: 2 })} km</p>
             <p className="text-[11px] text-muted-foreground">Meta anual: 1.500 km</p>
           </div>
@@ -188,10 +226,12 @@ export function SportActivitiesPanel() {
           <div className="space-y-1">
             <Label htmlFor="sport-type">Actividad</Label>
             <select id="sport-type" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={sportType} onChange={(event) => chooseSport(event.target.value as SportType)}>
+              <option value="football">Fútbol</option>
+              <option value="cycling">Ciclismo</option>
+              <option value="running">Correr</option>
               <option value="walking">Caminata</option>
-              <option value="cycling">Bicicleta</option>
               <option value="swimming">Natación</option>
-              <option value="strength">Ejercicio funcional</option>
+              <option value="strength">Entrenamiento de fuerza</option>
               <option value="other">Otra actividad</option>
             </select>
           </div>
@@ -230,36 +270,99 @@ export function SportActivitiesPanel() {
 
       <section className="glass space-y-3 rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">Historial de {year}</h3>
-          <span className="text-xs text-muted-foreground">{activities.length} registros</span>
+          <div>
+            <h3 className="font-semibold">{selectedSport === "all" ? "Historial deportivo" : `Historial · ${SPORT_LABEL[selectedSport].toLowerCase()}`}</h3>
+            <p className="text-xs text-muted-foreground">{activities.length} registros en {selectedYear === "all" ? "todos los años" : selectedYear} · {visibleActivities.length} mostrados</p>
+          </div>
+          <select
+            aria-label="Filtrar historial por año"
+            className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+            value={selectedYear}
+            onChange={(event) => setSelectedYear(event.target.value)}
+          >
+            <option value={year}>{year}</option>
+            {availableYears.filter((value) => value !== year).map((value) => <option key={value} value={value}>{value}</option>)}
+            <option value="all">Todos los años</option>
+          </select>
         </div>
-        {activitiesQuery.isLoading ? <p className="text-sm text-muted-foreground">Cargando historial…</p>
-          : activitiesQuery.isError ? <ErrorState message={activitiesQuery.error instanceof Error ? activitiesQuery.error.message : "No se pudo cargar el historial deportivo."} />
-          : activities.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Todavía no hay actividades para este año.</p>
-          : <div className="max-h-[34rem] space-y-2 overflow-y-auto pr-1">
-            {activities.map((item) => {
-              const Icon = item.sport_type === "walking" ? Footprints : item.sport_type === "cycling" ? Bike : item.sport_type === "swimming" ? Waves : Activity;
-              const detail = [
-                item.duration_minutes == null ? null : `${item.duration_minutes} min`,
-                item.distance_km == null ? null : `${Number(item.distance_km).toLocaleString("es-CO")} km`,
-                item.calories_kcal == null ? null : `${item.calories_kcal} kcal`,
-              ].filter(Boolean).join(" · ");
-              return (
-                <article key={item.id} className="flex items-start gap-3 rounded-xl border p-3">
-                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium">{item.activity_name}</p>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{SPORT_LABEL[item.sport_type]}</span>
-                      <span className="rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">{item.source === "historical_habit" ? "Historial importado" : item.source === "strava" ? "Strava" : "Manual"}</span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{localDateLabel(item.activity_date)}{item.activity_time ? ` · ${item.activity_time.slice(0,5)}` : ""}{detail ? ` · ${detail}` : " · Duración/distancia no disponibles en la fuente"}</p>
-                    {item.notes && <p className="mt-1 text-xs text-muted-foreground">{item.notes}</p>}
-                  </div>
-                </article>
-              );
-            })}
-          </div>}
+
+        {activitiesQuery.isLoading && (
+          <p className="text-sm text-muted-foreground">Cargando historial…</p>
+        )}
+        {activitiesQuery.isError && (
+          <ErrorState message={activitiesQuery.error instanceof Error ? activitiesQuery.error.message : "No se pudo cargar el historial deportivo."} />
+        )}
+        {!activitiesQuery.isLoading && !activitiesQuery.isError && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {SPORT_FILTERS.map(({ value, label, Icon }) => {
+                const count = value === "all" ? activities.length : activities.filter((item) => resolvedSportType(item) === value).length;
+                const selected = selectedSport === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setSelectedSport(value)}
+                    className={`flex min-w-0 items-center gap-2 rounded-xl border p-3 text-left transition hover:border-primary ${selected ? "border-primary bg-primary/10" : "bg-background/50"}`}
+                  >
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold">{label}</span>
+                      <span className="text-[11px] tabular-nums text-muted-foreground">{count} {count === 1 ? "registro" : "registros"}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {visibleActivities.length === 0 && (
+              <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                {activities.length === 0
+                  ? "Todavía no hay actividades en este periodo."
+                  : `Todavía no hay registros de ${SPORT_LABEL[selectedSport as SportType].toLowerCase()} en este periodo.`}
+              </p>
+            )}
+
+            {visibleActivities.length > 0 && (
+              <div className="max-h-[34rem] space-y-2 overflow-y-auto pr-1">
+                {visibleActivities.map((item) => {
+                  const activitySport = resolvedSportType(item);
+                  const Icon = SPORT_ICON[activitySport];
+                  const detail = [
+                    item.duration_minutes == null ? null : `${item.duration_minutes} min`,
+                    item.distance_km == null ? null : `${Number(item.distance_km).toLocaleString("es-CO")} km`,
+                    item.calories_kcal == null ? null : `${item.calories_kcal} kcal`,
+                  ].filter(Boolean).join(" · ");
+                  return (
+                    <article key={item.id} className="flex items-start gap-3 rounded-xl border p-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium">{item.activity_name}</p>
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{SPORT_LABEL[activitySport]}</span>
+                          <span className="rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">
+                            {item.source === "historical_habit" ? "Historial importado" : item.source === "strava" ? "Strava" : "Manual"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {localDateLabel(item.activity_date)}
+                          {item.activity_time ? ` · ${item.activity_time.slice(0, 5)}` : ""}
+                          {detail ? ` · ${detail}` : " · Duración/distancia no disponibles en la fuente"}
+                        </p>
+                        {item.notes && <p className="mt-1 text-xs text-muted-foreground">{item.notes}</p>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );
