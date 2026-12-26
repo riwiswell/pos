@@ -1,0 +1,250 @@
+-- POS · Notification reliability and data-integrity hardening.
+-- Additive: retain notification history, personal records and existing user data.
+
+-- 1) Persist queue attempts/leases and stop old notifications from being replayed.
+ALTER TABLE public.notification_jobs
+  ADD COLUMN IF NOT EXISTS attempt_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS claimed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS last_error text;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.notification_jobs'::regclass
+      AND conname = 'notification_jobs_attempt_count_nonnegative'
+  ) THEN
+    ALTER TABLE public.notification_jobs
+      ADD CONSTRAINT notification_jobs_attempt_count_nonnegative
+      CHECK (attempt_count >= 0);
+  END IF;
+END
+$$;
+
+-- Keep rows for audit; never delete stale queue entries as a cleanup shortcut.
+UPDATE public.notification_jobs
+   SET status = 'cancelled',
+       claimed_at = NULL,
+       last_error = COALESCE(last_error, 'Expired before delivery; stale reminders are not replayed.')
+ WHERE status = 'pending'
+   AND fire_at < now() - interval '15 minutes';
+
+-- A job left in processing has an unknown delivery outcome. Fail closed rather
+-- than sending it again and risking a duplicate notification.
+UPDATE public.notification_jobs
+   SET status = 'failed',
+       claimed_at = NULL,
+       last_error = COALESCE(last_error, 'Delivery outcome unknown: processing lease expired.')
+ WHERE status = 'processing'
+   AND claimed_at < now() - interval '10 minutes';
+
+CREATE INDEX IF NOT EXISTS notification_jobs_claim_idx
+  ON public.notification_jobs(status, fire_at, claimed_at);
+
+-- 2) Keep cancelled/deleted alarms from leaving a live notification behind.
+CREATE OR REPLACE FUNCTION public.sync_alarm_notification_job()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  fire_at timestamptz;
+  step_days integer;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    UPDATE public.notification_jobs
+       SET status = 'cancelled', claimed_at = NULL
+     WHERE user_id = OLD.user_id
+       AND source_type = 'alarm'
+       AND source_id = OLD.id
+       AND status IN ('pending', 'processing');
+    RETURN OLD;
+  END IF;
+
+  UPDATE public.notification_jobs
+     SET status = 'cancelled', claimed_at = NULL
+   WHERE user_id = NEW.user_id
+     AND source_type = 'alarm'
+     AND source_id = NEW.id
+     AND status IN ('pending', 'processing');
+
+  IF NOT NEW.enabled THEN
+    RETURN NEW;
+  END IF;
+
+  fire_at := COALESCE(NEW.snoozed_until, NEW.alarm_at);
+
+  IF fire_at <= now()
+     AND NEW.repeat_rule IN ('daily', 'weekly')
+     AND NEW.snoozed_until IS NULL THEN
+    step_days := CASE WHEN NEW.repeat_rule = 'weekly' THEN 7 ELSE 1 END;
+    LOOP
+      fire_at := fire_at + make_interval(days => step_days);
+      EXIT WHEN fire_at > now();
+    END LOOP;
+  END IF;
+
+  -- One-time alarms already in the past are not replayed.
+  IF fire_at <= now() THEN
+    RETURN NEW;
+  END IF;
+
+  INSERT INTO public.notification_jobs(
+    user_id, source_type, source_id, fire_at, title, body, payload, status
+  )
+  VALUES (
+    NEW.user_id,
+    'alarm',
+    NEW.id,
+    fire_at,
+    '⏰ ' || NEW.title,
+    COALESCE(NULLIF(trim(NEW.description), ''), 'Alarma de Personal OS'),
+    jsonb_build_object(
+      'alarm_id', NEW.id,
+      'repeat_rule', NEW.repeat_rule,
+      'snoozed', NEW.snoozed_until IS NOT NULL
+    ),
+    'pending'
+  );
+
+  RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS alarms_sync_notification_job ON public.alarms;
+CREATE TRIGGER alarms_sync_notification_job
+AFTER INSERT OR UPDATE OF alarm_at, repeat_rule, enabled, snoozed_until, title, description
+    OR DELETE
+ON public.alarms
+FOR EACH ROW EXECUTE FUNCTION public.sync_alarm_notification_job();
+
+-- A relationship deletion must cancel its birthday/anniversary/follow-up jobs.
+CREATE OR REPLACE FUNCTION public.cancel_deleted_relationship_notifications()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  UPDATE public.notification_jobs
+     SET status = 'cancelled', claimed_at = NULL
+   WHERE user_id = OLD.user_id
+     AND source_type = 'relationship'
+     AND source_id = OLD.id
+     AND status IN ('pending', 'processing');
+  RETURN OLD;
+END
+$$;
+
+REVOKE ALL ON FUNCTION public.cancel_deleted_relationship_notifications() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS relationships_cancel_notifications_on_delete ON public.relationships;
+CREATE TRIGGER relationships_cancel_notifications_on_delete
+AFTER DELETE ON public.relationships
+FOR EACH ROW EXECUTE FUNCTION public.cancel_deleted_relationship_notifications();
+
+-- The newer appointment trigger already handles INSERT/UPDATE/DELETE and future
+-- reminders. Remove the older duplicate INSERT/UPDATE trigger to avoid double jobs.
+DROP TRIGGER IF EXISTS medical_refresh_notifications ON public.medical_appointments;
+
+-- 3) Fix updated_at triggers installed on tables that lacked the column.
+ALTER TABLE public.ai_runs
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE public.finance_external_snapshots
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
+DROP TRIGGER IF EXISTS ai_runs_updated_at ON public.ai_runs;
+CREATE TRIGGER ai_runs_updated_at
+BEFORE UPDATE ON public.ai_runs
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS finance_external_snapshots_updated_at ON public.finance_external_snapshots;
+CREATE TRIGGER finance_external_snapshots_updated_at
+BEFORE UPDATE ON public.finance_external_snapshots
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- 4) Restore immutable XP ledgers after the later schema-repair migration
+-- accidentally granted authenticated users direct write access again.
+ALTER FUNCTION public.emit_life_event() SECURITY DEFINER;
+ALTER FUNCTION public.emit_life_event() SET search_path = public, pg_temp;
+ALTER FUNCTION public.apply_gamification_for_life_event() SECURITY DEFINER;
+ALTER FUNCTION public.apply_gamification_for_life_event() SET search_path = public, pg_temp;
+
+ALTER TABLE public.life_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS life_events_all_own ON public.life_events;
+DROP POLICY IF EXISTS life_events_insert ON public.life_events;
+DROP POLICY IF EXISTS life_events_update ON public.life_events;
+DROP POLICY IF EXISTS life_events_delete ON public.life_events;
+DROP POLICY IF EXISTS life_events_select_own ON public.life_events;
+CREATE POLICY life_events_select_own ON public.life_events
+  FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
+REVOKE INSERT, UPDATE, DELETE ON public.life_events FROM authenticated;
+GRANT SELECT ON public.life_events TO authenticated;
+REVOKE ALL ON public.life_events FROM anon;
+
+ALTER TABLE public.gamification_profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS gamification_profiles_all_own ON public.gamification_profiles;
+DROP POLICY IF EXISTS gamification_profiles_select_own ON public.gamification_profiles;
+CREATE POLICY gamification_profiles_select_own ON public.gamification_profiles
+  FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
+REVOKE INSERT, UPDATE, DELETE ON public.gamification_profiles FROM authenticated;
+GRANT SELECT ON public.gamification_profiles TO authenticated;
+REVOKE ALL ON public.gamification_profiles FROM anon;
+
+ALTER TABLE public.gamification_xp_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS gamification_xp_events_all_own ON public.gamification_xp_events;
+DROP POLICY IF EXISTS gamification_xp_events_select_own ON public.gamification_xp_events;
+CREATE POLICY gamification_xp_events_select_own ON public.gamification_xp_events
+  FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
+REVOKE INSERT, UPDATE, DELETE ON public.gamification_xp_events FROM authenticated;
+GRANT SELECT ON public.gamification_xp_events TO authenticated;
+REVOKE ALL ON public.gamification_xp_events FROM anon;
+
+ALTER TABLE public.gamification_achievements ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS gamification_achievements_all_own ON public.gamification_achievements;
+DROP POLICY IF EXISTS gamification_achievements_select_own ON public.gamification_achievements;
+CREATE POLICY gamification_achievements_select_own ON public.gamification_achievements
+  FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
+REVOKE INSERT, UPDATE, DELETE ON public.gamification_achievements FROM authenticated;
+GRANT SELECT ON public.gamification_achievements TO authenticated;
+REVOKE ALL ON public.gamification_achievements FROM anon;
+
+-- Challenge creation/editing remains available, but client-supplied reward_xp
+-- cannot be minted or increased. Trusted backend operations can set rewards.
+CREATE OR REPLACE FUNCTION public.guard_client_challenge_reward_xp()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF COALESCE(auth.role(), '') = 'authenticated' THEN
+    IF TG_OP = 'INSERT' THEN
+      NEW.reward_xp := 0;
+    ELSE
+      NEW.reward_xp := OLD.reward_xp;
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+REVOKE ALL ON FUNCTION public.guard_client_challenge_reward_xp() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS gamification_challenges_guard_reward_xp ON public.gamification_challenges;
+CREATE TRIGGER gamification_challenges_guard_reward_xp
+BEFORE INSERT OR UPDATE OF reward_xp ON public.gamification_challenges
+FOR EACH ROW EXECUTE FUNCTION public.guard_client_challenge_reward_xp();
+
+-- 5) Make the owner visible immediately after creating a shared space.
+DROP POLICY IF EXISTS personal_shared_spaces_select ON public.personal_shared_spaces;
+CREATE POLICY personal_shared_spaces_select ON public.personal_shared_spaces
+  FOR SELECT TO authenticated
+  USING (owner_id = (SELECT auth.uid()) OR public.personal_shared_is_member(id));
+
+-- Removing an account should cascade its own shared content instead of failing
+-- forever on created_by RESTRICT. Space ownership still controls access.
+ALTER TABLE public.personal_shared_habits
+  DROP CONSTRAINT IF EXISTS personal_shared_habits_created_by_fkey;
+ALTER TABLE public.personal_shared_habits
+  ADD CONSTRAINT personal_shared_habits_created_by_fkey
+  FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+ALTER TABLE public.personal_shared_goals
+  DROP CONSTRAINT IF EXISTS personal_shared_goals_created_by_fkey;
+ALTER TABLE public.personal_shared_goals
+  ADD CONSTRAINT personal_shared_goals_created_by_fkey
+  FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE CASCADE;
