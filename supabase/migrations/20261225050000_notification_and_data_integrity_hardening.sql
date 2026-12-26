@@ -279,31 +279,27 @@ REVOKE INSERT, UPDATE, DELETE ON public.ai_runs FROM authenticated;
 GRANT SELECT ON public.ai_runs TO authenticated;
 REVOKE ALL ON public.ai_runs FROM anon;
 
-CREATE OR REPLACE FUNCTION public.claim_personal_os_ai_run(
-  p_kind text,
-  p_daily_limit integer DEFAULT 30
-)
+DROP FUNCTION IF EXISTS public.claim_personal_os_ai_run(text, integer);
+
+CREATE OR REPLACE FUNCTION public.claim_personal_os_ai_run(p_kind text)
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $$
+AS $
 DECLARE
   v_user_id uuid := auth.uid();
   v_day_start timestamptz;
   v_count integer;
   v_run_id uuid;
+  v_daily_limit constant integer := 30;
 BEGIN
   IF v_user_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
   END IF;
 
-  IF p_kind NOT IN ('chat', 'briefing') THEN
+  IF p_kind IS NULL OR p_kind NOT IN ('chat', 'briefing') THEN
     RAISE EXCEPTION 'Invalid AI run kind';
-  END IF;
-
-  IF p_daily_limit < 1 OR p_daily_limit > 1000 THEN
-    RAISE EXCEPTION 'Invalid daily AI limit';
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
@@ -317,7 +313,7 @@ BEGIN
    WHERE user_id = v_user_id
      AND run_at >= v_day_start;
 
-  IF v_count >= p_daily_limit THEN
+  IF v_count >= v_daily_limit THEN
     RETURN NULL;
   END IF;
 
@@ -329,5 +325,5 @@ BEGIN
 END
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_personal_os_ai_run(text, integer) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.claim_personal_os_ai_run(text, integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.claim_personal_os_ai_run(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_personal_os_ai_run(text) TO authenticated;
