@@ -212,8 +212,8 @@ export function IntegrationsPage() {
 
       <section className="glass space-y-3 rounded-2xl p-4">
         <div className="flex items-center gap-2"><Watch className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Samsung Health y Galaxy Watch</h2><p className="text-xs text-muted-foreground">Entrenamientos del reloj y del teléfono · solo lectura</p></div></div>
-        <p className="text-sm text-muted-foreground">Conecta Samsung Health para importar tus entrenamientos a Deportes. Tú eliges qué permisos compartir y puedes revocarlos cuando quieras.</p>
-        {healthConnectAvailable ? <Button size="sm" onClick={() => { setHealthConnectBusy(true); setError(""); setNotice(""); window.PosHealthConnect?.connect(); }} disabled={healthConnectBusy}><Watch className="mr-1.5 h-4 w-4" />{healthConnectBusy ? "Esperando autorización…" : "Conectar Samsung Health"}</Button> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">Esta conexión está disponible desde la aplicación Android de Personal OS.</p>}
+        <p className="text-sm text-muted-foreground">Importa tus entrenamientos de Samsung Health a Deportes. La primera vez, Android te pedirá permiso para leerlos; puedes revocarlo cuando quieras.</p>
+        {healthConnectAvailable ? <Button size="sm" onClick={() => { setHealthConnectBusy(true); setError(""); setNotice(""); window.PosHealthConnect?.connect(); }} disabled={healthConnectBusy}><Watch className="mr-1.5 h-4 w-4" />{healthConnectBusy ? "Leyendo entrenamientos…" : "Sincronizar Samsung Health"}</Button> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">Esta conexión está disponible desde la aplicación Android de Personal OS.</p>}
         <p className="text-[11px] text-muted-foreground">En Samsung Health, activa el uso compartido con Health Connect. Se importan entrenamientos de los últimos 12 meses que provengan de Samsung Health. No se modifican datos del reloj.</p>
       </section>
       <section className="glass space-y-3 rounded-2xl p-4"><h2 className="font-semibold">Otras plataformas</h2><div className="grid gap-3 sm:grid-cols-2">
