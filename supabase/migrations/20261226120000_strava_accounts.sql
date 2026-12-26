@@ -2,6 +2,26 @@
 -- Ejecutar en el proyecto Supabase ORIGINAL de POS (eutrhjvdyrakrxmjemut).
 -- No otorga acceso a anon/authenticated: los datos de conexión solo los lee el servidor.
 
+-- La tabla de Deportes ya existe en instalaciones anteriores. Asegura la clave
+-- idempotente que permite importar actividades sin duplicados.
+alter table public.sport_activities
+  add column if not exists source_record_id text;
+
+do $
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.sport_activities'::regclass
+      and conname = 'sport_activities_user_source_record_unique'
+  ) then
+    alter table public.sport_activities
+      add constraint sport_activities_user_source_record_unique
+      unique (user_id, source_record_id);
+  end if;
+end
+$;
+
 create table if not exists public.strava_oauth_states (
   state text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,

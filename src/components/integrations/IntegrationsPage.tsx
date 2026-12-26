@@ -80,7 +80,7 @@ export function IntegrationsPage() {
   const syncStrava = async () => {
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await api("/api/strava/sync", "POST", { year: new Date().getFullYear(), force: true });
+      const result = await api("/api/strava/sync", "POST", { year: "all", force: true });
       setStrava((current) => current ? { ...current, connected: true, summary: result.summary, lastSyncedAt: result.summary?.lastSyncedAt || new Date().toISOString() } : current);
       setNotice((result.imported ?? 0) + " actividades procesadas y actualizadas en Deportes.");
     } catch (cause) {
@@ -130,7 +130,7 @@ export function IntegrationsPage() {
           <div className="space-y-3">
             <p className="text-sm">Conectado a <strong>{strava.athleteName || "tu cuenta de Strava"}</strong></p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Actividades</p><p className="text-lg font-semibold tabular-nums">{(strava.summary?.activities ?? 0).toLocaleString("es-CO")}</p></div>
+              <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Actividades este año</p><p className="text-lg font-semibold tabular-nums">{(strava.summary?.activities ?? 0).toLocaleString("es-CO")}</p></div>
               <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Bicicleta</p><p className="text-lg font-semibold tabular-nums">{(strava.summary?.rideKm ?? 0).toLocaleString("es-CO", { maximumFractionDigits: 2 })} km</p></div>
               <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Caminata</p><p className="text-lg font-semibold tabular-nums">{(strava.summary?.walkMinutes ?? 0).toLocaleString("es-CO")} min</p></div>
             </div>

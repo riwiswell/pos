@@ -988,8 +988,8 @@ async function handleStravaSync(request:Request,env:Env){
  const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
  if(!stravaConfigured(env))return json({error:"Configura los secretos de Strava en el Worker de POS antes de sincronizar."},503);
  let body:any={};try{body=await request.json()}catch{return json({error:"JSON no válido"},400)}
- const year=String(body.year||new Date().getFullYear());const force=body.force===true;
- if(!/^\d{4}$/.test(year)||Number(year)<2000||Number(year)>2100)return json({error:"El año de sincronización no es válido."},400);
+ const requestedYear=String(body.year||"all");const allYears=requestedYear==="all";const year=allYears?String(new Date().getFullYear()):requestedYear;const force=body.force===true;
+ if(!allYears&&(!/^\d{4}$/.test(year)||Number(year)<2000||Number(year)>2100))return json({error:"El año de sincronización no es válido."},400);
  try{
   const connection=await readStravaConnection(env,user.id);if(!connection)return json({error:"Primero conecta Strava con tu cuenta."},409);
   const lastSync=Date.parse(String(connection.last_synced_at||""));
@@ -1006,13 +1006,13 @@ async function handleStravaSync(request:Request,env:Env){
    if(!refreshedRow.ok)throw new Error("No se pudo guardar la renovación segura del token de Strava.");
   }
   const apiBase="https://www.strava.com/api/v3";
-  const start=year+"-01-01";let imported=0;let exhausted=false;
+  const start=allYears?"":year+"-01-01";let imported=0;let exhausted=false;
   for(let page=1;page<=25;page++){
    const endpoint=new URL(apiBase+"/athlete/activities");endpoint.searchParams.set("page",String(page));endpoint.searchParams.set("per_page","200");
    const response=await fetch(endpoint.toString(),{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"},signal:AbortSignal.timeout(20000)});
    if(!response.ok)return json({error:"Strava respondió con el estado "+response.status+" al consultar tus actividades."},502);
    const activities=await response.json() as any[];if(!Array.isArray(activities)||activities.length===0){exhausted=true;break;}
-   const rows=activities.filter((activity)=>String(activity.start_date_local||activity.start_date||"").slice(0,4)===year).map((activity)=>({
+   const rows=activities.filter((activity)=>allYears||String(activity.start_date_local||activity.start_date||"").slice(0,4)===year).map((activity)=>({
     user_id:user.id,activity_id:String(activity.id_str||activity.id),activity_name:String(activity.name||""),
     sport_type:String(activity.sport_type||activity.type||""),start_date_local:String(activity.start_date_local||activity.start_date),
     distance_m:Math.max(0,Number(activity.distance)||0),moving_time_s:Math.max(0,Math.trunc(Number(activity.moving_time)||0)),
@@ -1042,14 +1042,14 @@ async function handleStravaSync(request:Request,env:Env){
     imported+=rows.length;
    }
    const oldest=String(activities[activities.length-1]?.start_date_local||activities[activities.length-1]?.start_date||"");
-   if(activities.length<200||oldest.slice(0,4)<year){exhausted=true;break;}
+   if(activities.length<200||(!allYears&&oldest.slice(0,4)<year)){exhausted=true;break;}
   }
   if(!exhausted)return json({error:"La sincronización encontró más de 5.000 actividades y necesita continuar en otra pasada. Vuelve a pulsar Sincronizar."},503);
   const lastSyncedAt=new Date().toISOString();
   const updated=await supabaseFetch(env,"strava_connections?user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",body:JSON.stringify({last_synced_at:lastSyncedAt})});
   if(!updated.ok)throw new Error("No se pudo guardar la fecha de sincronización de Strava.");
   const nextConnection={...connection,last_synced_at:lastSyncedAt};
-  return json({summary:await buildStravaSummary(env,user.id,year,nextConnection),imported});
+  return json({summary:await buildStravaSummary(env,user.id,year,nextConnection),imported,syncScope:allYears?"all":year});
  }catch(error){console.error("[strava] sync failed",error instanceof Error?error.message:"unknown error");return json({error:error instanceof Error?error.message:"No fue posible sincronizar Strava."},503);}
 }
 async function handleStravaDisconnect(request:Request,env:Env){
