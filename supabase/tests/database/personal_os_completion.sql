@@ -1,6 +1,6 @@
 begin;
 
-select plan(104);
+select plan(105);
 
 select has_table('public','relationships','relationships exists');
 select has_column('public','relationships','contact_frequency_days','relationship frequency exists');
@@ -324,6 +324,34 @@ select ok((
        and pg_get_constraintdef(oid) like '%unconfirmed%'
   )
 ), 'old medication doses can be stored as neutral unconfirmed records');
+
+select is((
+  SELECT count(*)::integer
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+   WHERE c.contype = 'f'
+     AND n.nspname = 'public'
+     AND NOT EXISTS (
+       SELECT 1
+         FROM pg_index i
+         JOIN pg_class idx ON idx.oid = i.indexrelid
+         JOIN pg_am am ON am.oid = idx.relam
+        WHERE i.indrelid = c.conrelid
+          AND i.indisvalid
+          AND i.indisready
+          AND i.indpred IS NULL
+          AND i.indexprs IS NULL
+          AND am.amname = 'btree'
+          AND i.indnkeyatts >= cardinality(c.conkey)
+          AND ARRAY(
+            SELECT indexed_col.attnum
+              FROM unnest(i.indkey) WITH ORDINALITY AS indexed_col(attnum, ordinality)
+             WHERE indexed_col.ordinality <= cardinality(c.conkey)
+             ORDER BY indexed_col.ordinality
+          ) = c.conkey
+     )
+), 0, 'every public foreign key has a matching leading-column btree index');
 
 select ok(has_function_privilege('authenticated','public.claim_personal_os_ai_run(text)','EXECUTE'),
   'authenticated users can reserve an AI run through the quota function');
