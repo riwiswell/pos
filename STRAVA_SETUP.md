@@ -19,6 +19,12 @@ Configurar los siguientes secretos en el Worker `pos`:
 
 El Worker debe conservar las credenciales privadas de Supabase existentes. No poner ningún secreto en el navegador, en Git ni en `wrangler.jsonc`.
 
+## Steam · biblioteca secundaria (opcional)
+
+La autorización de la biblioteca secundaria ya no contiene el correo del propietario dentro del código público. Si se necesita habilitarla, configura en el Worker de Cloudflare el secreto `STEAM_SECONDARY_OWNER_EMAIL` con el correo que debe estar autorizado. Si el secreto está vacío, POS bloquea esa ruta (comportamiento seguro por defecto).
+
+No guardes ese correo en `.env.example`, en una migración SQL ni en el repositorio. El identificador de Steam de la biblioteca secundaria continúa siendo un dato de configuración del servidor.
+
 ## Aplicación Strava
 
 Crear la aplicación en https://www.strava.com/settings/api y establecer el dominio de callback en `pos.riwiswell.workers.dev`. URI exacta:
