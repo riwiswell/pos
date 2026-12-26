@@ -143,7 +143,7 @@ export function ChessDashboard(){
   const load=async()=>{
    setLoading(true);setError("");
    try{
-    const response=await fetch("/api/chess/profile",{headers:{Accept:"application/json"},cache:"no-store"});
+    const {data:{session},error:sessionError}=await supabase.auth.getSession();if(sessionError||!session)throw new Error("Inicia sesión de nuevo para consultar Chess.com.");const response=await fetch("/api/chess/profile",{headers:{Accept:"application/json",Authorization:"Bearer "+session.access_token},cache:"no-store"});
     const payload=await response.json();
     if(!response.ok)throw new Error(payload.error||"No se pudo consultar Chess.com.");
     if(active)setData(payload);
