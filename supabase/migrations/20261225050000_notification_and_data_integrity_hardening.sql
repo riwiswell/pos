@@ -265,3 +265,69 @@ UPDATE public.medication_doses
        updated_at = now()
  WHERE status IN ('pending','snoozed')
    AND COALESCE(snoozed_until, scheduled_at) < now() - interval '7 days';
+
+
+-- 7) Enforce a transaction-safe daily AI quota per authenticated user.
+-- The advisory transaction lock prevents concurrent tabs/requests from racing
+-- past the daily limit. A failed AI call still consumes one reservation.
+ALTER TABLE public.ai_runs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ai_runs_all_own ON public.ai_runs;
+DROP POLICY IF EXISTS ai_runs_select_own ON public.ai_runs;
+CREATE POLICY ai_runs_select_own ON public.ai_runs
+  FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
+REVOKE INSERT, UPDATE, DELETE ON public.ai_runs FROM authenticated;
+GRANT SELECT ON public.ai_runs TO authenticated;
+REVOKE ALL ON public.ai_runs FROM anon;
+
+CREATE OR REPLACE FUNCTION public.claim_personal_os_ai_run(
+  p_kind text,
+  p_daily_limit integer DEFAULT 30
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_day_start timestamptz;
+  v_count integer;
+  v_run_id uuid;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  IF p_kind NOT IN ('chat', 'briefing') THEN
+    RAISE EXCEPTION 'Invalid AI run kind';
+  END IF;
+
+  IF p_daily_limit < 1 OR p_daily_limit > 1000 THEN
+    RAISE EXCEPTION 'Invalid daily AI limit';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
+
+  v_day_start := date_trunc('day', now() AT TIME ZONE 'America/Bogota')
+                 AT TIME ZONE 'America/Bogota';
+
+  SELECT count(*)::integer
+    INTO v_count
+    FROM public.ai_runs
+   WHERE user_id = v_user_id
+     AND run_at >= v_day_start;
+
+  IF v_count >= p_daily_limit THEN
+    RETURN NULL;
+  END IF;
+
+  INSERT INTO public.ai_runs(user_id, run_at, kind)
+  VALUES (v_user_id, now(), p_kind)
+  RETURNING id INTO v_run_id;
+
+  RETURN v_run_id;
+END
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_personal_os_ai_run(text, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_personal_os_ai_run(text, integer) TO authenticated;
