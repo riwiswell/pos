@@ -1057,11 +1057,17 @@ async function dispatchDueNotifications(env:Env){
   const updateJob=async(patch:Record<string,unknown>)=>supabaseFetch(env,
    "notification_jobs?id=eq."+encodeURIComponent(job.id)+"&status=eq.processing",
    {method:"PATCH",body:JSON.stringify({...patch,claimed_at:null})});
-  const defer=async(reason:string,minutes=5)=>updateJob({
-   status:"pending",
-   fire_at:new Date(Date.now()+minutes*60_000).toISOString(),
-   last_error:reason.slice(0,240)
-  });
+  const defer=async(reason:string,minutes=5)=>{
+   const attempts=Number(job.attempt_count||0)+1;
+   const exhausted=attempts>=5;
+   const delayMinutes=Math.min(60,minutes*Math.pow(2,attempts-1));
+   return updateJob({
+    status:exhausted?"failed":"pending",
+    attempt_count:attempts,
+    fire_at:new Date(Date.now()+delayMinutes*60_000).toISOString(),
+    last_error:exhausted?reason.slice(0,180)+" (5 attempts exhausted)":reason.slice(0,240)
+   });
+  };
   const cancel=async(reason:string)=>updateJob({status:"cancelled",last_error:reason.slice(0,240)});
   const fail=async(reason:string)=>updateJob({status:"failed",last_error:reason.slice(0,240)});
 
