@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Gamepad2, RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ExternalLink, Gamepad2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 export type SteamGame = {
@@ -139,14 +138,7 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
             <p className="text-xs text-slate-300">Tus juegos se integran con los registros manuales, sin crear títulos duplicados.</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/20 px-3 text-sm text-white hover:bg-white/10">
-            Perfil <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-          <Button type="button" size="sm" onClick={() => void syncLibrary()} disabled={loading} className="bg-[#66c0f4] text-[#10202e] hover:bg-[#8bd0fa]">
-            <RefreshCw className={"mr-1.5 h-4 w-4 " + (loading ? "animate-spin" : "")} />{loading ? "Consultando…" : "Sincronizar Steam"}
-          </Button>
-        </div>
+        <p className="text-xs text-slate-300">La conexión y sincronización se administran desde Integraciones.</p>
       </div>
 
       {error && (

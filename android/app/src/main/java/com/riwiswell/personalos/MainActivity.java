@@ -14,6 +14,7 @@ import android.webkit.DownloadListener;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -30,6 +31,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 public class MainActivity extends Activity {
     private static final String HOME_URL = "https://pos.riwiswell.workers.dev/";
     private static final int FILE_CHOOSER_REQUEST = 4107;
+    private static final int HEALTH_CONNECT_REQUEST = 4108;
 
     private WebView webView;
     private AppUpdater appUpdater;
@@ -90,6 +92,8 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
+
+        webView.addJavascriptInterface(new PosBridge(), "PosHealthConnect");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -230,12 +234,30 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == HEALTH_CONNECT_REQUEST) {
+            if (webView == null) return;
+            String payload = data == null ? null : data.getStringExtra("health_connect_result");
+            if (payload == null) payload = new org.json.JSONObject().put("error", "No se pudo leer la actividad compartida desde el teléfono.").toString();
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('pos-health-connect-result',{detail:" + org.json.JSONObject.quote(payload) + "}));", null);
+            return;
+        }
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (uploadCallback == null) return;
             Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             uploadCallback.onReceiveValue(results);
             uploadCallback = null;
         }
+    }
+
+    private final class PosBridge {
+        @JavascriptInterface public void connect() {
+            runOnUiThread(() -> {
+                if (webView == null || webView.getUrl() == null || !webView.getUrl().startsWith(HOME_URL)) return;
+                try { startActivityForResult(new Intent(MainActivity.this, HealthConnectActivity.class), HEALTH_CONNECT_REQUEST); }
+                catch (Exception error) { Toast.makeText(MainActivity.this, "No se pudo abrir la conexión de salud.", Toast.LENGTH_LONG).show(); }
+            });
+        }
+        @JavascriptInterface public boolean isAvailable() { return true; }
     }
 
     @Override
