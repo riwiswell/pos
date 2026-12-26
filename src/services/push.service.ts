@@ -88,7 +88,7 @@ export async function unsubscribeBackgroundPush(accessToken: string): Promise<vo
 
   let registration: ServiceWorkerRegistration | undefined;
   try {
-    registration = await navigator.serviceWorker.getRegistration("/sw.js");
+    registration = await navigator.serviceWorker.getRegistration();
   } catch {
     return;
   }
