@@ -1,18 +1,15 @@
 import { useState } from "react";
-import type { SteamGame } from "@/components/learning/SteamLibraryPanel";
 import { createFileRoute } from "@tanstack/react-router";
 import { Clapperboard, Gamepad2, Tv, Brain } from "lucide-react";
 import { GlobalDateHeader } from "@/components/common/GlobalDateHeader";
 import { HelpTip } from "@/components/common/HelpTip";
 import { MoviesLibrary } from "@/components/learning/MoviesLibrary";
 import { ChessDashboard, VideoGamesLibrary } from "./aprendizaje";
-import { SteamLibraryPanel } from "@/components/learning/SteamLibraryPanel";
 
 export const Route = createFileRoute("/_authenticated/ocio")({ component: OcioPage });
 
 function OcioPage() {
   const [tab, setTab] = useState<"movies" | "series" | "games" | "chess">("games");
-  const [steamGames, setSteamGames] = useState<SteamGame[]>([]);
   const tabs = [
     { key: "games" as const, label: "Videojuegos", icon: Gamepad2 },
     { key: "movies" as const, label: "Películas", icon: Clapperboard },
@@ -33,7 +30,7 @@ function OcioPage() {
           </button>
         ))}
       </div>
-      {tab === "movies" ? <MoviesLibrary initialKind="movie" /> : tab === "series" ? <MoviesLibrary initialKind="series" /> : tab === "games" ? <><SteamLibraryPanel onLibraryLoaded={setSteamGames} /><VideoGamesLibrary steamGames={steamGames} /></> : <ChessDashboard />}
+      {tab === "movies" ? <MoviesLibrary initialKind="movie" /> : tab === "series" ? <MoviesLibrary initialKind="series" /> : tab === "games" ? <VideoGamesLibrary /> : <ChessDashboard />}
     </div>
   );
 }
