@@ -81,10 +81,15 @@ export function IntegrationsPage() {
       if (payload.error) { setError(payload.error); setHealthConnectBusy(false); return; }
       const rows = (payload.sessions || []).map((item) => ({ user_id: session?.user?.id, activity_date: item.activity_date, activity_time: item.activity_time || null, sport_type: item.sport_type, activity_name: item.activity_name, duration_minutes: item.duration_minutes, distance_km: item.distance_km, calories_kcal: item.calories_kcal, notes: "Importado desde Samsung Health / Galaxy Watch.", source: "health_connect", source_record_id: "health-connect:" + item.id })).filter((item) => item.user_id);
       if (!rows.length) { setNotice("No se encontraron entrenamientos nuevos en el periodo disponible."); setHealthConnectBusy(false); return; }
-      const { error: saveError } = await (supabase as any).from("sport_activities").upsert(rows, { onConflict: "user_id,source_record_id", ignoreDuplicates: true });
-      if (saveError) setError("No se pudieron guardar las actividades. " + saveError.message);
-      else setNotice(rows.length + " entrenamientos importados a Deportes. El historial existente se conservó.");
-      setHealthConnectBusy(false);
+      try {
+        const { error: saveError } = await (supabase as any).from("sport_activities").upsert(rows, { onConflict: "user_id,source_record_id", ignoreDuplicates: true });
+        if (saveError) setError("No se pudieron guardar las actividades. " + saveError.message);
+        else setNotice("Se revisaron " + rows.length + " entrenamientos de Samsung Health. Los nuevos se añadieron a Deportes y los ya importados no se duplicaron.");
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "No se pudieron guardar los entrenamientos.");
+      } finally {
+        setHealthConnectBusy(false);
+      }
     };
     window.addEventListener("pos-health-connect-result", receive);
     return () => window.removeEventListener("pos-health-connect-result", receive);
