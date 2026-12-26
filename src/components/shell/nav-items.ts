@@ -1,4 +1,4 @@
-import { BookOpen, Heart, BriefcaseBusiness, Gamepad2, HeartHandshake, HeartPulse, Home, Trophy, User, Wallet, Church, ListTodo, Languages, CalendarDays, Repeat, Bike } from "lucide-react";
+import { BookOpen, Heart, BriefcaseBusiness, Gamepad2, HeartHandshake, HeartPulse, Home, Trophy, User, Wallet, Church, ListTodo, Languages, CalendarDays, Repeat, Bike, Cable } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface NavItem {
@@ -23,6 +23,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/finanzas", label: "Finanzas", icon: Wallet, key: "finanzas", helpKey: "finance" },
   { to: "/salud", label: "Salud", icon: HeartPulse, key: "salud", helpKey: "health" },
   { to: "/deportes", label: "Deportes", icon: Bike, key: "deportes", helpKey: "health" },
+  { to: "/integraciones", label: "Integraciones", icon: Cable, key: "integraciones", helpKey: "profile" },
   { to: "/diario", label: "Diario", icon: BookOpen, key: "diario", helpKey: "journal" },
   { to: "/emociones", label: "Emociones", icon: Heart, key: "emociones", helpKey: "life" },
   { to: "/ocio", label: "Ocio", icon: Gamepad2, key: "ocio", helpKey: "learning" },
@@ -64,6 +65,12 @@ export const DESKTOP_NAV_GROUPS: NavGroup[] = [
     label: "Bienestar",
     icon: HeartPulse,
     items: [nav("salud"), nav("deportes"), nav("diario"), nav("emociones")],
+  },
+  {
+    key: "integraciones",
+    label: "Cuentas e integraciones",
+    icon: Cable,
+    items: [nav("integraciones")],
   },
   {
     key: "ocio",
