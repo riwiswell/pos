@@ -1091,6 +1091,14 @@ async function dispatchDueNotifications(env:Env){
    }
 
    if(job.source_type==="relationship"){
+    const relationRead=await supabaseFetch(env,
+     "relationships?id=eq."+encodeURIComponent(job.source_id)+"&user_id=eq."+encodeURIComponent(job.user_id)+
+     "&select=id,name,birthday,anniversary,next_contact_on&limit=1");
+    if(!relationRead.ok){await defer("Could not verify relationship still exists.");continue;}
+    const relationRows=await relationRead.json() as any[];
+    const relation=relationRows[0];
+    if(!relation){await cancel("Relationship record was deleted.");continue;}
+
     const prefRead=await supabaseFetch(env,
      "profiles?id=eq."+encodeURIComponent(job.user_id)+"&select=notification_preferences&limit=1");
     if(!prefRead.ok){await defer("Could not verify relationship notification preference.");continue;}
@@ -1099,9 +1107,76 @@ async function dispatchDueNotifications(env:Env){
      await cancel("Relationship notifications are disabled.");continue;
     }
     const eventOn=typeof job.payload?.event_on==="string"?job.payload.event_on:null;
-    if((job.payload?.kind==="birthday"||job.payload?.kind==="anniversary")&&eventOn){
+    if(job.payload?.kind==="birthday"||job.payload?.kind==="anniversary"){
+     const field=job.payload.kind==="birthday"?"birthday":"anniversary";
+     const reference=typeof relation[field]==="string"?relation[field]:null;
      const today=bogotaDate(new Date());
-     if(eventOn<today){await cancel("The annual event date has already passed.");continue;}
+     if(!reference||!eventOn){await cancel("Annual event was removed.");continue;}
+     const year=Number(today.slice(0,4));
+     let currentEvent=annualDate(reference,year);
+     if(currentEvent&&currentEvent.toISOString().slice(0,10)<today)currentEvent=annualDate(reference,year+1);
+     if(!currentEvent||currentEvent.toISOString().slice(0,10)!==eventOn||eventOn<today){
+      await cancel("Annual event date changed or has already passed.");continue;
+     }
+    }else if(job.payload?.kind==="relationship_follow_up"){
+     if(!eventOn||String(relation.next_contact_on||"")!==eventOn){
+      await cancel("Relationship follow-up date changed or was removed.");continue;
+     }
+    }
+   }
+
+   if(job.source_type==="alarm"){
+    const alarmRead=await supabaseFetch(env,
+     "alarms?id=eq."+encodeURIComponent(job.source_id)+"&user_id=eq."+encodeURIComponent(job.user_id)+
+     "&select=id,enabled,alarm_at,snoozed_until&limit=1");
+    if(!alarmRead.ok){await defer("Could not verify alarm state.");continue;}
+    const alarmRows=await alarmRead.json() as any[];
+    const alarm=alarmRows[0];
+    if(!alarm||!alarm.enabled){await cancel("Alarm was deleted or disabled.");continue;}
+    const currentDue=Date.parse(alarm.snoozed_until||alarm.alarm_at);
+    if(!Number.isFinite(currentDue)||currentDue>Date.now()){
+     await cancel("Alarm time changed; newer occurrence is scheduled.");continue;
+    }
+   }
+
+   if(job.source_type==="medical_appointment"){
+    const appointmentRead=await supabaseFetch(env,
+     "medical_appointments?id=eq."+encodeURIComponent(job.source_id)+"&user_id=eq."+encodeURIComponent(job.user_id)+
+     "&select=id,status,alarm_enabled&limit=1");
+    if(!appointmentRead.ok){await defer("Could not verify medical appointment state.");continue;}
+    const appointmentRows=await appointmentRead.json() as any[];
+    const appointment=appointmentRows[0];
+    if(!appointment||appointment.status!=="scheduled"||appointment.alarm_enabled!==true){
+     await cancel("Medical appointment was deleted, cancelled, or reminders were disabled.");continue;
+    }
+   }
+
+   if(job.source_type==="work_session"){
+    const workRead=await supabaseFetch(env,
+     "work_sessions?id=eq."+encodeURIComponent(job.source_id)+"&user_id=eq."+encodeURIComponent(job.user_id)+"&select=id&limit=1");
+    if(!workRead.ok){await defer("Could not verify work session still exists.");continue;}
+    const workRows=await workRead.json() as any[];
+    if(!workRows.length){await cancel("Work session was deleted.");continue;}
+   }
+
+   if(job.source_type==="hydration"){
+    const profileRead=await supabaseFetch(env,
+     "profiles?id=eq."+encodeURIComponent(job.user_id)+"&select=notification_preferences&limit=1");
+    if(!profileRead.ok){await defer("Could not verify hydration reminder preference.");continue;}
+    const profileRows=await profileRead.json() as any[];
+    const current=profileRows[0]?.notification_preferences?.hydration;
+    const payload=job.payload&&typeof job.payload==="object"?job.payload as Record<string,unknown>:{};
+    if(!current||current.enabled!==true||current.background_push===false||
+       Number(current.amount_ml)!==Number(payload.amount_ml)||
+       current.start_time===undefined||current.end_time===undefined){
+     await cancel("Hydration reminders are disabled or no longer match the saved schedule.");continue;
+    }
+    const currentMinute=Number(String(payload.local_time||"").slice(0,2))*60+
+      Number(String(payload.local_time||"").slice(3,5));
+    const startMinute=Number(String(current.start_time).slice(0,2))*60+Number(String(current.start_time).slice(3,5));
+    const endMinute=Number(String(current.end_time).slice(0,2))*60+Number(String(current.end_time).slice(3,5));
+    if(!Number.isFinite(currentMinute)||currentMinute<startMinute||currentMinute>endMinute){
+     await cancel("Hydration reminder time is outside the saved schedule.");continue;
     }
    }
 
