@@ -285,9 +285,15 @@ export function SportActivitiesPanel() {
             <option value="all">Todos los años</option>
           </select>
         </div>
-        {activitiesQuery.isLoading ? <p className="text-sm text-muted-foreground">Cargando historial…</p>
-          : activitiesQuery.isError ? <ErrorState message={activitiesQuery.error instanceof Error ? activitiesQuery.error.message : "No se pudo cargar el historial deportivo."} />
-          : <div className="space-y-3">
+
+        {activitiesQuery.isLoading && (
+          <p className="text-sm text-muted-foreground">Cargando historial…</p>
+        )}
+        {activitiesQuery.isError && (
+          <ErrorState message={activitiesQuery.error instanceof Error ? activitiesQuery.error.message : "No se pudo cargar el historial deportivo."} />
+        )}
+        {!activitiesQuery.isLoading && !activitiesQuery.isError && (
+          <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {SPORT_FILTERS.map(({ value, label, Icon }) => {
                 const count = value === "all" ? activities.length : activities.filter((item) => resolvedSportType(item) === value).length;
@@ -311,38 +317,52 @@ export function SportActivitiesPanel() {
                 );
               })}
             </div>
-            {visibleActivities.length === 0
-              ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-                  {activities.length === 0
-                    ? "Todavía no hay actividades en este periodo."
-                    : `Todavía no hay registros de ${SPORT_LABEL[selectedSport as SportType].toLowerCase()} en este periodo.`}
-                </p>
-              : <div className="max-h-[34rem] space-y-2 overflow-y-auto pr-1">
-            {visibleActivities.map((item) => {
-              const activitySport = resolvedSportType(item);
-              const Icon = SPORT_ICON[activitySport];
-              const detail = [
-                item.duration_minutes == null ? null : `${item.duration_minutes} min`,
-                item.distance_km == null ? null : `${Number(item.distance_km).toLocaleString("es-CO")} km`,
-                item.calories_kcal == null ? null : `${item.calories_kcal} kcal`,
-              ].filter(Boolean).join(" · ");
-              return (
-                <article key={item.id} className="flex items-start gap-3 rounded-xl border p-3">
-                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium">{item.activity_name}</p>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{SPORT_LABEL[activitySport]}</span>
-                      <span className="rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">{item.source === "historical_habit" ? "Historial importado" : item.source === "strava" ? "Strava" : "Manual"}</span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{localDateLabel(item.activity_date)}{item.activity_time ? ` · ${item.activity_time.slice(0,5)}` : ""}{detail ? ` · ${detail}` : " · Duración/distancia no disponibles en la fuente"}</p>
-                    {item.notes && <p className="mt-1 text-xs text-muted-foreground">{item.notes}</p>}
-                  </div>
-                </article>
-              );
-            })}
-          </div>}
+
+            {visibleActivities.length === 0 && (
+              <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                {activities.length === 0
+                  ? "Todavía no hay actividades en este periodo."
+                  : `Todavía no hay registros de ${SPORT_LABEL[selectedSport as SportType].toLowerCase()} en este periodo.`}
+              </p>
+            )}
+
+            {visibleActivities.length > 0 && (
+              <div className="max-h-[34rem] space-y-2 overflow-y-auto pr-1">
+                {visibleActivities.map((item) => {
+                  const activitySport = resolvedSportType(item);
+                  const Icon = SPORT_ICON[activitySport];
+                  const detail = [
+                    item.duration_minutes == null ? null : `${item.duration_minutes} min`,
+                    item.distance_km == null ? null : `${Number(item.distance_km).toLocaleString("es-CO")} km`,
+                    item.calories_kcal == null ? null : `${item.calories_kcal} kcal`,
+                  ].filter(Boolean).join(" · ");
+                  return (
+                    <article key={item.id} className="flex items-start gap-3 rounded-xl border p-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium">{item.activity_name}</p>
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{SPORT_LABEL[activitySport]}</span>
+                          <span className="rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">
+                            {item.source === "historical_habit" ? "Historial importado" : item.source === "strava" ? "Strava" : "Manual"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {localDateLabel(item.activity_date)}
+                          {item.activity_time ? ` · ${item.activity_time.slice(0, 5)}` : ""}
+                          {detail ? ` · ${detail}` : " · Duración/distancia no disponibles en la fuente"}
+                        </p>
+                        {item.notes && <p className="mt-1 text-xs text-muted-foreground">{item.notes}</p>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
+        )}
       </section>
     </div>
   );
