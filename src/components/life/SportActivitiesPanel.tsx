@@ -38,6 +38,16 @@ const SPORT_LABEL: Record<SportType, string> = {
   other: "Otra actividad",
 };
 
+const SPORT_GROUP_LABEL: Record<SportType, string> = {
+  football: "Fútbol",
+  cycling: "Ciclismo",
+  running: "Carrera",
+  walking: "Caminata",
+  swimming: "Natación",
+  strength: "Fuerza y acondicionamiento",
+  other: "Otros deportes",
+};
+
 const SPORT_ICON: Record<SportType, LucideIcon> = {
   football: Goal,
   cycling: Bike,
@@ -170,7 +180,8 @@ export function SportActivitiesPanel() {
       if (error) throw error;
     },
     onSuccess: () => {
-      setActivityName(SPORT_LABEL[sportType]);
+      setSportType("walking");
+      setActivityName("Caminata");
       setActivityTime("");
       setDuration("");
       setDistance("");
@@ -255,34 +266,30 @@ export function SportActivitiesPanel() {
           <p className="text-xs text-muted-foreground">Usa la fecha seleccionada en Vida o elige otra. Distancia, duración y calorías son opcionales.</p>
         </div>
         <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); saveActivity.mutate(); }}>
-          <div className="space-y-2 sm:col-span-2 lg:col-span-4">
-            <Label>Actividad · desliza para ver más ejercicios</Label>
-            <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2" role="group" aria-label="Selecciona un ejercicio">
-              {WATCH_ACTIVITIES.map((activity) => {
-                const Icon = SPORT_ICON[activity.type];
-                const selected = activityName === activity.label;
-                return (
-                  <button
-                    key={activity.label}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => chooseActivity(activity)}
-                    className={`flex min-h-10 shrink-0 snap-start items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition hover:border-primary ${selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-background/60 text-muted-foreground"}`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {activity.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
           <div className="space-y-1">
             <Label htmlFor="sport-date">Fecha</Label>
             <Input id="sport-date" type="date" value={activityDate} onChange={(event) => setActivityDate(event.target.value)} required />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="sport-name">Nombre</Label>
-            <Input id="sport-name" value={activityName} onChange={(event) => setActivityName(event.target.value)} maxLength={160} required />
+            <Label htmlFor="sport-name">Actividad</Label>
+            <select
+              id="sport-name"
+              value={activityName}
+              onChange={(event) => {
+                const selected = WATCH_ACTIVITIES.find((activity) => activity.label === event.target.value);
+                if (selected) chooseActivity(selected);
+              }}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              required
+            >
+              {(["football", "cycling", "running", "walking", "swimming", "strength", "other"] as SportType[]).map((type) => (
+                <optgroup key={type} label={SPORT_GROUP_LABEL[type]}>
+                  {WATCH_ACTIVITIES.filter((activity) => activity.type === type).map((activity) => (
+                    <option key={activity.label} value={activity.label}>{activity.label}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </div>
           <div className="space-y-1">
             <Label htmlFor="sport-time">Hora (opcional)</Label>
