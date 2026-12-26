@@ -7,7 +7,7 @@
 alter table public.sport_activities
   add column if not exists source_record_id text;
 
-do $
+do $$
 begin
   if not exists (
     select 1
@@ -19,8 +19,8 @@ begin
       add constraint sport_activities_user_source_record_unique
       unique (user_id, source_record_id);
   end if;
-end
-$;
+end;
+$$;
 
 create table if not exists public.strava_oauth_states (
   state text primary key,
