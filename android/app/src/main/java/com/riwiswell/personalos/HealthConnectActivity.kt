@@ -65,12 +65,12 @@ class HealthConnectActivity : ComponentActivity() {
                     val meters = samsungDistances.filter { it.startTime < session.endTime && it.endTime > session.startTime }.sumOf { it.distance.inMeters }
                     val kcal = samsungCalories.filter { it.startTime < session.endTime && it.endTime > session.startTime }.sumOf { it.energy.inKilocalories }.toInt()
                     val sport = when (session.exerciseType) {
-                        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "cycling"
-                        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "running"
-                        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
-                        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING -> "swimming"
+                        ExerciseSessionRecord.EXERCISE_TYPE_BIKING, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "cycling"
+                        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "running"
+                        ExerciseSessionRecord.EXERCISE_TYPE_WALKING, ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "walking"
+                        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL, ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "swimming"
                         ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "football"
-                        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "strength"
+                        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "strength"
                         else -> "other"
                     }
                     val label = session.title?.takeIf { it.isNotBlank() } ?: when (sport) {
