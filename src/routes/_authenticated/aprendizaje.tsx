@@ -1312,16 +1312,16 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-2xl" aria-hidden="true">🎮</div>
         <div className="min-w-0">
           <p className="font-semibold">Steam</p>
-          {steamLibraryQuery.isLoading&&<p className="text-xs text-slate-300">Conectando con tu biblioteca…</p>}
-          {steamLibraryQuery.isError&&<p className="text-xs text-rose-200">{steamLibraryQuery.error instanceof Error?steamLibraryQuery.error.message:"No se pudo consultar Steam."}</p>}
-          {steamLibraryQuery.isSuccess&&<p className="text-xs text-slate-300">{steamGames.length.toLocaleString("es-CO")} juegos recibidos · {((Number(steamLibraryQuery.data?.total_playtime_minutes)||0)/60).toLocaleString("es-CO",{maximumFractionDigits:1})} h acumuladas</p>}
-          {steamLibraryQuery.isSuccess&&<p className="text-[10px] text-slate-400">La sincronización de tiempo se ejecuta automáticamente al cargar esta pantalla.</p>}
+          {steamLibraryQuery.isLoading&&<p className="text-xs text-slate-300">Cargando los juegos de tu biblioteca…</p>}
+          {steamLibraryQuery.isError&&<p className="text-xs text-rose-200">No se pudo actualizar la biblioteca. Revisa el estado de Steam en Integraciones.</p>}
+          {steamLibraryQuery.isSuccess&&<p className="text-xs text-slate-300">{steamGames.length.toLocaleString("es-CO")} juegos recibidos · {((Number(steamLibraryQuery.data?.total_playtime_minutes)||0)/60).toLocaleString("es-CO",{maximumFractionDigits:1})} h registradas en Steam</p>}
+          <p className="text-[10px] text-slate-400">La conexión y la actualización se administran desde Integraciones.</p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" className="border-white/25 bg-white/5 text-white hover:bg-white/10" disabled={steamLibraryQuery.isFetching} onClick={()=>void steamLibraryQuery.refetch()}>
-          {steamLibraryQuery.isFetching?"Consultando…":"Sincronizar Steam"}
-        </Button>
+        <Link to="/integraciones" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/25 px-3 text-sm font-medium text-white transition hover:bg-white/10">
+          Administrar conexión <ExternalLink className="h-3.5 w-3.5"/>
+        </Link>
         <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/25 px-3 text-sm font-medium text-white transition hover:bg-white/10">
           Mi perfil <ExternalLink className="h-3.5 w-3.5"/>
         </a>
