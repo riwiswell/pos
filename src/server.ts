@@ -1310,7 +1310,17 @@ async function dispatchDueNotifications(env:Env){
 }
 async function normalizeCatastrophicSsrResponse(response:Response){if(response.status<500)return response;const ct=response.headers.get("content-type")??"";if(!ct.includes("application/json"))return response;const body=await response.clone().text();try{const p=JSON.parse(body);if(p.unhandled===true&&p.message==="HTTPError"){console.error(consumeLastCapturedError()??new Error("h3 swallowed SSR error"));return new Response(renderErrorPage(),{status:500,headers:{"content-type":"text/html; charset=utf-8"}})}}catch{}return response}
 
+function withSecurityHeaders(response:Response):Response{
+ const headers=new Headers(response.headers);
+ headers.set("X-Content-Type-Options","nosniff");
+ headers.set("Referrer-Policy","strict-origin-when-cross-origin");
+ headers.set("X-Frame-Options","DENY");
+ headers.set("Content-Security-Policy","frame-ancestors 'none'");
+ headers.set("Strict-Transport-Security","max-age=31536000; includeSubDomains");
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
+
 export default {
- async fetch(request:Request,env:Env,ctx:unknown){try{const api=await handleApi(request,env,ctx);if(api)return api;const handler=await getServerEntry();return await normalizeCatastrophicSsrResponse(await handler.fetch(request,env,ctx));}catch(error){console.error(error);return new Response(renderErrorPage(),{status:500,headers:{"content-type":"text/html; charset=utf-8"}})}},
+ async fetch(request:Request,env:Env,ctx:unknown){try{const api=await handleApi(request,env,ctx);if(api)return withSecurityHeaders(api);const handler=await getServerEntry();return withSecurityHeaders(await normalizeCatastrophicSsrResponse(await handler.fetch(request,env,ctx)));}catch(error){console.error(error);return withSecurityHeaders(new Response(renderErrorPage(),{status:500,headers:{"content-type":"text/html; charset=utf-8"}}))}},
  async scheduled(_controller:unknown,env:Env,ctx:{waitUntil:(p:Promise<unknown>)=>void}){ctx.waitUntil(dispatchDueNotifications(env))}
 };
