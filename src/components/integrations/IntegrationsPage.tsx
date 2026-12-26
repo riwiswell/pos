@@ -10,6 +10,7 @@ type StravaStatus = {
   athleteName?: string | null;
   lastSyncedAt?: string | null;
   needsMigration?: boolean;
+  nextPage?: number;
   error?: string;
   summary?: { activities?: number; rideKm?: number; walkMinutes?: number };
 };
@@ -81,8 +82,8 @@ export function IntegrationsPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await api("/api/strava/sync", "POST", { year: "all", force: true });
-      setStrava((current) => current ? { ...current, connected: true, summary: result.summary, lastSyncedAt: result.summary?.lastSyncedAt || new Date().toISOString() } : current);
-      setNotice((result.imported ?? 0) + " actividades procesadas y actualizadas en Deportes.");
+      setStrava((current) => current ? { ...current, connected: true, summary: result.summary, nextPage: result.nextPage, lastSyncedAt: result.summary?.lastSyncedAt || new Date().toISOString() } : current);
+      setNotice((result.imported ?? 0) + " actividades procesadas y actualizadas en Deportes." + (result.continuationRequired ? " Pulsa Continuar historial para traer las siguientes 5.000." : " Sincronización histórica completa."));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo sincronizar Strava.");
     } finally { setBusy(false); }
@@ -140,7 +141,7 @@ export function IntegrationsPage() {
 
         <div className="flex flex-wrap gap-2">
           {strava?.connected ? <>
-            <Button size="sm" onClick={() => void syncStrava()} disabled={busy}><RefreshCw className={"mr-1.5 h-4 w-4 " + (busy ? "animate-spin" : "")} />{busy ? "Sincronizando…" : "Sincronizar ahora"}</Button>
+            <Button size="sm" onClick={() => void syncStrava()} disabled={busy}><RefreshCw className={"mr-1.5 h-4 w-4 " + (busy ? "animate-spin" : "")} />{busy ? "Sincronizando…" : (strava.nextPage && strava.nextPage > 1 ? "Continuar historial" : "Sincronizar todo el historial")}</Button>
             <Button size="sm" variant="outline" onClick={() => { if (window.confirm("¿Desconectar Strava? El historial que ya se importó permanecerá en Deportes.")) void disconnectStrava(); }} disabled={busy}>Desconectar</Button>
           </> : <Button size="sm" onClick={() => void connectStrava()} disabled={busy || loading || !strava?.configured || Boolean(strava?.needsMigration)}><ExternalLink className="mr-1.5 h-4 w-4" />Conectar Strava</Button>}
           <Button size="sm" variant="ghost" onClick={() => void loadStatus()} disabled={loading || busy}><RefreshCw className="mr-1.5 h-4 w-4" />Actualizar estado</Button>

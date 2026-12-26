@@ -976,7 +976,7 @@ async function handleStravaStatus(request:Request,env:Env){
   const connection=await readStravaConnection(env,user.id);if(!connection)return json({configured:true,connected:false});
   const year=String(new URL(request.url).searchParams.get("year")||new Date().getFullYear());
   if(!/^\d{4}$/.test(year))return json({error:"El año solicitado no es válido."},400);
-  return json({configured:true,connected:true,athleteName:connection.athlete_name||null,lastSyncedAt:connection.last_synced_at||null,summary:await buildStravaSummary(env,user.id,year,connection)});
+  return json({configured:true,connected:true,athleteName:connection.athlete_name||null,lastSyncedAt:connection.last_synced_at||null,nextPage:Math.max(1,Number(connection.sync_page)||1),summary:await buildStravaSummary(env,user.id,year,connection)});
  }catch(error){
   const message=error instanceof Error?error.message:"No se pudo consultar la conexión Strava.";
   if(message.includes("Falta ejecutar el SQL de conexión Strava"))return json({configured:true,connected:false,needsMigration:true,error:message});
@@ -1007,7 +1007,10 @@ async function handleStravaSync(request:Request,env:Env){
   }
   const apiBase="https://www.strava.com/api/v3";
   const start=allYears?"":year+"-01-01";let imported=0;let exhausted=false;
-  for(let page=1;page<=25;page++){
+  const startPage=allYears?Math.max(1,Number(connection.sync_page)||1):1;
+  let lastProcessedPage=startPage-1;
+  for(let page=startPage;page<startPage+25;page++){
+   lastProcessedPage=page;
    const endpoint=new URL(apiBase+"/athlete/activities");endpoint.searchParams.set("page",String(page));endpoint.searchParams.set("per_page","200");
    const response=await fetch(endpoint.toString(),{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"},signal:AbortSignal.timeout(20000)});
    if(!response.ok)return json({error:"Strava respondió con el estado "+response.status+" al consultar tus actividades."},502);
@@ -1045,11 +1048,12 @@ async function handleStravaSync(request:Request,env:Env){
    if(activities.length<200||(!allYears&&oldest.slice(0,4)<year)){exhausted=true;break;}
   }
   if(!exhausted)return json({error:"La sincronización encontró más de 5.000 actividades y necesita continuar en otra pasada. Vuelve a pulsar Sincronizar."},503);
+  const nextPage=exhausted?1:lastProcessedPage+1;
   const lastSyncedAt=new Date().toISOString();
-  const updated=await supabaseFetch(env,"strava_connections?user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",body:JSON.stringify({last_synced_at:lastSyncedAt})});
+  const updated=await supabaseFetch(env,"strava_connections?user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",body:JSON.stringify({last_synced_at:lastSyncedAt,sync_page:nextPage})});
   if(!updated.ok)throw new Error("No se pudo guardar la fecha de sincronización de Strava.");
   const nextConnection={...connection,last_synced_at:lastSyncedAt};
-  return json({summary:await buildStravaSummary(env,user.id,year,nextConnection),imported,syncScope:allYears?"all":year});
+  return json({summary:await buildStravaSummary(env,user.id,year,nextConnection),imported,syncScope:allYears?"all":year,continuationRequired:allYears&&!exhausted,nextPage:allYears?nextPage:1});
  }catch(error){console.error("[strava] sync failed",error instanceof Error?error.message:"unknown error");return json({error:error instanceof Error?error.message:"No fue posible sincronizar Strava."},503);}
 }
 async function handleStravaDisconnect(request:Request,env:Env){

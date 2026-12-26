@@ -40,9 +40,13 @@ create table if not exists public.strava_connections (
   refresh_token_ciphertext text not null,
   token_expires_at timestamptz not null,
   last_synced_at timestamptz,
+  sync_page integer not null default 1 check (sync_page >= 1),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.strava_connections
+  add column if not exists sync_page integer not null default 1;
+
 create unique index if not exists strava_connections_athlete_idx
   on public.strava_connections (athlete_id);
 
