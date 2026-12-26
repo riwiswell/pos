@@ -3,6 +3,15 @@ package com.riwiswell.personalos;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import java.io.OutputStream;
+import java.io.FileOutputStream;
+import java.io.File;
+import android.provider.MediaStore;
+import android.webkit.JavascriptInterface;
+import android.util.Base64;
+import android.os.Build;
+import android.graphics.Bitmap;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -34,6 +43,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private AppUpdater appUpdater;
     private ValueCallback<Uri[]> uploadCallback;
+    private volatile boolean trustedPosPageLoaded;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,7 +101,17 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
 
+        // Native file export is exposed only to the trusted POS page and accepts
+        // a small allow-list of JSON backup/skin filenames.
+        webView.addJavascriptInterface(new PersonalOSDownloadBridge(), "PersonalOSNative");
+
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                trustedPosPageLoaded = isTrustedPosUrl(url);
+                super.onPageStarted(view, url, favicon);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return routeUrl(request.getUrl());
@@ -205,6 +225,98 @@ public class MainActivity extends Activity {
         return this;
     }
 
+    private boolean isTrustedPosUrl(String address) {
+        try {
+            Uri uri = Uri.parse(address);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && "pos.riwiswell.workers.dev".equalsIgnoreCase(uri.getHost());
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private final class PersonalOSDownloadBridge {
+        @JavascriptInterface
+        public boolean downloadBase64File(String fileName, String mimeType, String base64Content) {
+            if (!trustedPosPageLoaded
+                    || !"application/json".equalsIgnoreCase(mimeType)
+                    || !isAllowedBackupFileName(fileName)
+                    || base64Content == null
+                    || base64Content.length() > 16 * 1024 * 1024) {
+                return false;
+            }
+
+            final byte[] bytes;
+            try {
+                bytes = Base64.decode(base64Content, Base64.DEFAULT);
+            } catch (IllegalArgumentException error) {
+                return false;
+            }
+            if (bytes.length == 0 || bytes.length > 10 * 1024 * 1024) return false;
+
+            new Thread(() -> {
+                try {
+                    saveJsonToDownloads(fileName, bytes);
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "Archivo guardado en Descargas: " + fileName,
+                            Toast.LENGTH_LONG
+                    ).show());
+                } catch (Exception error) {
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "No se pudo guardar el archivo en Descargas.",
+                            Toast.LENGTH_LONG
+                    ).show());
+                }
+            }, "pos-json-download").start();
+            return true;
+        }
+
+        private boolean isAllowedBackupFileName(String fileName) {
+            if ("personal-os-backup.json".equals(fileName)) return true;
+            return fileName != null && fileName.matches("[A-Za-z0-9_-]{1,80}\\.posskin\\.json");
+        }
+
+        private void saveJsonToDownloads(String fileName, byte[] bytes) throws Exception {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+                Uri fileUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (fileUri == null) throw new IllegalStateException("No se pudo crear el archivo de descarga.");
+
+                try (OutputStream output = getContentResolver().openOutputStream(fileUri, "w")) {
+                    if (output == null) throw new IllegalStateException("No se pudo abrir el archivo de descarga.");
+                    output.write(bytes);
+                    output.flush();
+                } catch (Exception error) {
+                    getContentResolver().delete(fileUri, null, null);
+                    throw error;
+                }
+
+                ContentValues completed = new ContentValues();
+                completed.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                getContentResolver().update(fileUri, completed, null, null);
+                return;
+            }
+
+            File directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (directory == null) throw new IllegalStateException("El almacenamiento de descargas no está disponible.");
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw new IllegalStateException("No se pudo crear la carpeta de descargas.");
+            }
+            File outputFile = new File(directory, fileName);
+            try (FileOutputStream output = new FileOutputStream(outputFile, false)) {
+                output.write(bytes);
+                output.flush();
+            }
+        }
+    }
+
     private boolean routeUrl(Uri uri) {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme();
         if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
@@ -257,6 +369,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        trustedPosPageLoaded = false;
         if (uploadCallback != null) {
             uploadCallback.onReceiveValue(null);
             uploadCallback = null;

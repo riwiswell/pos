@@ -26,6 +26,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -40,6 +41,7 @@ final class AppUpdater {
     private static final String PREF_DOWNLOAD_ID = "download_id";
     private static final String PREF_PENDING_INSTALL = "pending_install";
     private static final String PREF_PERMISSION_PROMPTED = "install_permission_prompted";
+    private static final String PREF_EXPECTED_SHA256 = "expected_sha256";
     private static final int UNKNOWN_SOURCES_REQUEST = 4128;
 
     private final Activity activity;
@@ -154,26 +156,70 @@ final class AppUpdater {
 
         String metadataUrl = null;
         String apkUrl = null;
+        String assetDigest = null;
+        // The existing android-latest APK was built by Android workflow run #4.
+        // Future signed releases publish latest.json with their exact versionCode.
+        long fallbackVersionCode = 4L;
+        String fallbackVersionName = release.optString("name", "Nueva versión");
+
         for (int i = 0; i < assets.length(); i++) {
             JSONObject asset = assets.getJSONObject(i);
             String name = asset.optString("name", "");
-            if ("latest.json".equalsIgnoreCase(name)) {
-                metadataUrl = asset.optString("browser_download_url", null);
+            String url = asset.optString("browser_download_url", "");
+            if ("latest.json".equalsIgnoreCase(name)
+                    && isTrustedReleaseAssetUrl(url, "latest.json")) {
+                metadataUrl = url;
             } else if ("PersonalOS.apk".equalsIgnoreCase(name)) {
-                apkUrl = asset.optString("browser_download_url", null);
+                if (!isTrustedReleaseAssetUrl(url, "PersonalOS.apk")) return null;
+                apkUrl = url;
+                String digest = asset.optString("digest", "");
+                if (digest.startsWith("sha256:")) {
+                    assetDigest = digest.substring("sha256:".length()).toLowerCase();
+                }
+                // Keep the known embedded APK version when latest.json is absent.
             }
         }
-        if (metadataUrl == null || apkUrl == null) return null;
+        if (apkUrl == null || assetDigest == null || !assetDigest.matches("[0-9a-f]{64}")) {
+            return null;
+        }
 
-        JSONObject metadata = readJson(metadataUrl);
-        long versionCode = metadata.optLong("versionCode", 0L);
-        if (versionCode <= 0L) return null;
+        long versionCode = fallbackVersionCode;
+        String versionName = fallbackVersionName;
+        String resolvedApkUrl = apkUrl;
+        String expectedSha256 = assetDigest;
 
-        String versionName = metadata.optString("versionName", "Nueva versión");
-        String resolvedApkUrl = metadata.optString("apkUrl", apkUrl);
-        if (resolvedApkUrl == null || !resolvedApkUrl.startsWith("https://")) return null;
+        // Newer releases also include latest.json with the build number/name.
+        // Older releases may not have it; GitHub's immutable asset digest and
+        // updated_at timestamp provide a secure fallback for version detection.
+        if (metadataUrl != null) {
+            JSONObject metadata = readJson(metadataUrl);
+            long metadataVersion = metadata.optLong("versionCode", 0L);
+            if (metadataVersion > 0L) versionCode = metadataVersion;
+            versionName = metadata.optString("versionName", versionName);
+            resolvedApkUrl = metadata.optString("apkUrl", apkUrl);
+            String metadataDigest = metadata.optString("sha256", "").toLowerCase();
 
-        return new UpdateInfo(versionCode, versionName, resolvedApkUrl);
+            if (!isTrustedReleaseAssetUrl(resolvedApkUrl, "PersonalOS.apk")) return null;
+            if (!metadataDigest.isEmpty()) {
+                if (!metadataDigest.matches("[0-9a-f]{64}") || !metadataDigest.equals(assetDigest)) {
+                    return null;
+                }
+                expectedSha256 = metadataDigest;
+            }
+        }
+
+        if (versionCode <= 0L || versionCode <= getInstalledVersionCode()) return null;
+        if (!isTrustedReleaseAssetUrl(resolvedApkUrl, "PersonalOS.apk")) return null;
+        return new UpdateInfo(versionCode, versionName, resolvedApkUrl, expectedSha256);
+    }
+
+    private boolean isTrustedReleaseAssetUrl(String address, String fileName) {
+        Uri uri = Uri.parse(address);
+        String expectedPath = "/riwiswell/pos/releases/download/android-latest/" + fileName;
+        return "https".equalsIgnoreCase(uri.getScheme())
+                && "github.com".equalsIgnoreCase(uri.getHost())
+                && expectedPath.equals(uri.getPath())
+                && uri.getUserInfo() == null;
     }
 
     private JSONObject readJson(String address) throws Exception {
@@ -242,6 +288,7 @@ final class AppUpdater {
             long id = downloadManager.enqueue(request);
             preferences.edit()
                     .putLong(PREF_DOWNLOAD_ID, id)
+                    .putString(PREF_EXPECTED_SHA256, update.sha256)
                     .remove(PREF_PENDING_INSTALL)
                     .apply();
             Toast.makeText(activity, "Descarga iniciada. Android solicitará confirmar la instalación.", Toast.LENGTH_LONG).show();
@@ -272,6 +319,34 @@ final class AppUpdater {
         Uri apkUri = downloadManager.getUriForDownloadedFile(downloadId);
         if (apkUri == null) return;
 
+        String expectedSha256 = preferences.getString(PREF_EXPECTED_SHA256, "");
+        try {
+            if (!expectedSha256.matches("[0-9a-fA-F]{64}")
+                    || !expectedSha256.equalsIgnoreCase(sha256(apkUri))) {
+                downloadManager.remove(downloadId);
+                preferences.edit()
+                        .remove(PREF_PENDING_INSTALL)
+                        .remove(PREF_DOWNLOAD_ID)
+                        .remove(PREF_EXPECTED_SHA256)
+                        .apply();
+                Toast.makeText(activity,
+                        "La verificación de seguridad de la actualización falló. Se eliminó el archivo.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+        } catch (Exception error) {
+            downloadManager.remove(downloadId);
+            preferences.edit()
+                    .remove(PREF_PENDING_INSTALL)
+                    .remove(PREF_DOWNLOAD_ID)
+                    .remove(PREF_EXPECTED_SHA256)
+                    .apply();
+            Toast.makeText(activity,
+                    "No se pudo verificar la actualización. Se eliminó el archivo.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
         if (Build.VERSION.SDK_INT >= 26
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
             try {
@@ -300,6 +375,7 @@ final class AppUpdater {
                     .remove(PREF_PENDING_INSTALL)
                     .remove(PREF_DOWNLOAD_ID)
                     .remove(PREF_PERMISSION_PROMPTED)
+                    .remove(PREF_EXPECTED_SHA256)
                     .apply();
         } catch (Exception error) {
             Toast.makeText(activity,
@@ -308,15 +384,35 @@ final class AppUpdater {
         }
     }
 
+    private String sha256(Uri uri) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IllegalStateException("No se pudo leer el APK descargado.");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        byte[] hash = digest.digest();
+        StringBuilder hex = new StringBuilder(hash.length * 2);
+        for (byte value : hash) {
+            hex.append(String.format(java.util.Locale.ROOT, "%02x", value));
+        }
+        return hex.toString();
+    }
+
     private static final class UpdateInfo {
         final long versionCode;
         final String versionName;
         final String apkUrl;
+        final String sha256;
 
-        UpdateInfo(long versionCode, String versionName, String apkUrl) {
+        UpdateInfo(long versionCode, String versionName, String apkUrl, String sha256) {
             this.versionCode = versionCode;
             this.versionName = versionName;
             this.apkUrl = apkUrl;
+            this.sha256 = sha256;
         }
     }
 }

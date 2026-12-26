@@ -30,6 +30,42 @@ const FEATURE_LABELS = [
   ["learning.books", "Aprendizaje → Libros"],
 ] as const;
 const WIDGETS = DASHBOARD_WIDGETS;
+type NativeJsonDownloadBridge = {
+  downloadBase64File: (fileName: string, mimeType: string, base64Content: string) => boolean;
+};
+
+async function downloadJsonFile(fileName: string, payload: unknown): Promise<"android" | "browser"> {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const bridge = (window as Window & { PersonalOSNative?: NativeJsonDownloadBridge }).PersonalOSNative;
+
+  if (bridge?.downloadBase64File) {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("No se pudo preparar el archivo para Android."));
+      };
+      reader.onerror = () => reject(reader.error ?? new Error("No se pudo leer el archivo."));
+      reader.readAsDataURL(blob);
+    });
+    const base64 = dataUrl.split(",", 2)[1];
+    if (!base64 || !bridge.downloadBase64File(fileName, "application/json", base64)) {
+      throw new Error("Android rechazó el archivo. Comprueba que POS esté abierto desde su aplicación oficial.");
+    }
+    return "android";
+  }
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return "browser";
+}
+
 const BACKUP_TABLES = [
   // Restore user-defined challenge rows before source records run gamification triggers.
   "profiles", "gamification_challenges",
@@ -47,7 +83,7 @@ const BACKUP_TABLES = [
   "relationship_interactions", "work_items", "work_sessions",
   "spiritual_entries", "spiritual_goals",
   "life_events", "gamification_profiles", "gamification_xp_events", "gamification_achievements",
-  "notification_jobs", "ai_runs", "life_links",
+  "notification_jobs", "life_links",
 ];
 
 function ProfilePage() {
@@ -193,38 +229,30 @@ function ProfilePage() {
         user_id: user?.id,
         data: Object.fromEntries(entries),
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "personal-os-backup.json";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.success("Respaldo generado con los datos accesibles de Personal OS.");
+      const destination = await downloadJsonFile("personal-os-backup.json", payload);
+      toast.success(destination === "android"
+        ? "Respaldo guardado en Descargas de Android."
+        : "Descarga de respaldo iniciada.");
     } catch (error) {
       toast.error(error instanceof Error ? "No se pudo generar el respaldo: " + error.message : "No se pudo generar el respaldo.");
     }
   };
 
-  const downloadSkin = (option: (typeof skins)[number]) => {
+  const downloadSkin = async (option: (typeof skins)[number]) => {
     const pack = {
       format: "personal-os-skin-v1",
       exported_at: new Date().toISOString(),
       skinId: option.id,
       skin: option,
     };
-    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = option.id + ".posskin.json";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.success("Paquete de " + option.name + " descargado.");
+    try {
+      const destination = await downloadJsonFile(option.id + ".posskin.json", pack);
+      toast.success(destination === "android"
+        ? "Paquete de " + option.name + " guardado en Descargas."
+        : "Paquete de " + option.name + " descargado.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo descargar el paquete.");
+    }
   };
 
   const importSkin = async (file: File | undefined) => {
@@ -419,7 +447,7 @@ function ProfilePage() {
                 <Button size="sm" className="skin-library-action" variant={skin === option.id ? "secondary" : "default"} onClick={() => setSkin(option.id)}>
                   {skin === option.id ? "Instalado" : "Instalar"}
                 </Button>
-                <Button size="sm" className="skin-library-action skin-library-download" variant="outline" onClick={() => downloadSkin(option)}>
+                <Button size="sm" className="skin-library-action skin-library-download" variant="outline" onClick={() => void downloadSkin(option)}>
                   <Download className="mr-1 h-3.5 w-3.5" /> Descargar
                 </Button>
               </div>

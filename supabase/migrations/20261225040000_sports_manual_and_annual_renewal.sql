@@ -270,7 +270,7 @@ CROSS JOIN (
   ('2026-07-23'::date, 'walking', 'Caminata suave', NULL, 'PLAN-01818', 'HAB-031'),
   ('2026-07-24'::date, 'walking', 'Caminata suave', NULL, 'PLAN-01830', 'HAB-031')
 ) AS v(activity_date, sport_type, activity_name, duration_minutes, source_record_id, habit_id)
-WHERE lower(u.email) = lower('riwiswell@gmail.com')
+WHERE u.id = NULLIF(current_setting('pos.owner_user_id', true), '')::uuid
 ON CONFLICT (user_id, source_record_id) DO NOTHING;
 
 -- Dreams are persistent goals. Existing dreams become active backlog items;

@@ -79,6 +79,52 @@ export async function subscribeToBackgroundPush(): Promise<BackgroundPushStatus>
   return response.ok ? "subscribed" : "failed";
 }
 
+/**
+ * Detach this browser's push endpoint from the previous account on logout or
+ * account switch. Local unsubscribe happens even if the server request fails.
+ */
+export async function unsubscribeBackgroundPush(accessToken: string): Promise<void> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+
+  let registration: ServiceWorkerRegistration | undefined;
+  try {
+    registration = await navigator.serviceWorker.getRegistration();
+  } catch {
+    return;
+  }
+  if (!registration) return;
+
+  let subscription: PushSubscription | null = null;
+  try {
+    subscription = await registration.pushManager.getSubscription();
+  } catch {
+    return;
+  }
+  if (!subscription) return;
+
+  const endpoint = subscription.endpoint;
+  try {
+    await fetch("/api/push-subscription", {
+      method: "DELETE",
+      headers: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + accessToken,
+      },
+      body: JSON.stringify({ endpoint }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // The local endpoint must still be disabled when offline or the server
+    // cleanup cannot be confirmed. A later 410 also removes any stale row.
+  }
+
+  try {
+    await subscription.unsubscribe();
+  } catch {
+    // Keep logout independent of browser push implementation failures.
+  }
+}
+
 function urlBase64ToUint8Array(input: string) {
   const padding = "=".repeat((4 - (input.length % 4)) % 4);
   const raw = atob((input + padding).replace(/-/g, "+").replace(/_/g, "/"));

@@ -65,6 +65,12 @@ function orderedAllItems(order: string[] | undefined) {
     const organizationRank = rank.get("organizacion");
     if (organizationRank !== undefined) rank.set("finanzas", organizationRank + 0.5);
   }
+  // Surface newly added modules next to their matching area without
+  // disturbing a module order that the user has already customized.
+  if (!savedOrder.includes("deportes")) {
+    const healthRank = rank.get("salud");
+    if (healthRank !== undefined) rank.set("deportes", healthRank + 0.25);
+  }
   return NAV_ITEMS.filter((item) => item.key !== "perfil")
     .sort((a, b) => (rank.get(a.key) ?? 999) - (rank.get(b.key) ?? 999));
 }

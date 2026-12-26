@@ -114,7 +114,7 @@ export function useMedicationMutations() {
     onError,
   });
   const setStatus = useMutation({
-    mutationFn: (v: { id: string; status: DoseStatus; water?: number; takenAt?: string }) => {
+    mutationFn: (v: { id: string; status: DoseStatus; water?: number; takenAt?: string | null }) => {
       const water = v.status === "taken" ? (v.water ?? lastWater()) : undefined;
       if (water !== undefined) rememberWater(water);
       return medicationsService.setStatus(v.id, v.status, water, v.takenAt);

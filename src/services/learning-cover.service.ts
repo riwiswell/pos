@@ -1,3 +1,5 @@
+import { supabase } from "@/integrations/supabase/client";
+
 export type LearningCoverKind = "book" | "movie" | "game";
 
 type CoverLookupResponse = {
@@ -100,9 +102,14 @@ export async function lookupLearningCover(input: {
   if (input.author?.trim()) params.set("author", input.author.trim());
 
   try {
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !session) return null;
     const response = await fetch(`/api/learning-cover?${params.toString()}`, {
       method: "GET",
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        Authorization: "Bearer " + session.access_token,
+      },
     });
     if (!response.ok) return null;
 

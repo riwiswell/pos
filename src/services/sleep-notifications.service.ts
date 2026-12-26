@@ -36,10 +36,14 @@ function nextReminderAt(bedtime: string, minutesBefore: number, now = new Date()
   if (target.getTime() <= now.getTime()) {
     target = new Date(addDays(bogotaDate(now), 1) + "T" + bedtime + ":00-05:00");
   }
-  const fireAt = new Date(target.getTime() - minutesBefore * 60_000);
-  // When someone saves after the reminder moment, send the first notice now
-  // rather than postponing it by a whole day.
-  return fireAt.getTime() <= now.getTime() ? new Date(now.getTime() + 5_000) : fireAt;
+  let fireAt = new Date(target.getTime() - minutesBefore * 60_000);
+  // Saving a schedule after tonight's reminder time must not shift the daily
+  // reminder to the save time. Keep the chosen bedtime and use the next day.
+  if (fireAt.getTime() <= now.getTime()) {
+    target = new Date(addDays(bogotaDate(now), 1) + "T" + bedtime + ":00-05:00");
+    fireAt = new Date(target.getTime() - minutesBefore * 60_000);
+  }
+  return fireAt;
 }
 
 /** Synchronize the owner's daily bedtime reminder with the persistent Web Push queue. */

@@ -1,7 +1,7 @@
 /** Health · Medications domain. */
 
 export type MedicationFrequency = "daily" | "alternate";
-export type DoseStatus = "pending" | "taken" | "skipped" | "snoozed";
+export type DoseStatus = "pending" | "taken" | "skipped" | "snoozed" | "unconfirmed";
 
 export interface Medication {
   id: string;
@@ -60,6 +60,7 @@ export const DOSE_STATUS_LABEL: Record<DoseStatus, string> = {
   taken: "Tomada",
   skipped: "Omitida",
   snoozed: "Pospuesta",
+  unconfirmed: "Sin confirmar",
 };
 
 export const FREQUENCY_LABEL: Record<MedicationFrequency, string> = {

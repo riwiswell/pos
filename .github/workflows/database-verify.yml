@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/vida-deportes-strava-unificado-20261225]
   workflow_dispatch:
 
 jobs:
@@ -12,9 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.8.0
       - run: supabase start
       - run: supabase test db supabase/tests/database/personal_os_completion.sql
       - run: supabase test db supabase/tests/database/gamification_historical_backfill.sql

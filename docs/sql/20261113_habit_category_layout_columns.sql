@@ -1,43 +1,7 @@
--- Personal OS
--- Add a per-category layout preference for Habits / Activities.
--- Safe, additive migration: no habits, logs, categories, or history are deleted.
--- Run this manually in the SQL Editor of the CURRENT Lovable Supabase project:
--- eutrhjvdyrakrxmjemut
--- Do NOT run against zavxenmtlxmykkcoordr.
-
-begin;
-
-alter table public.habit_categories
-  add column if not exists layout_columns smallint not null default 1;
-
-alter table public.habit_categories
-  alter column layout_columns set default 1;
-
-update public.habit_categories
-set layout_columns = 1
-where layout_columns is null;
-
-alter table public.habit_categories
-  alter column layout_columns set not null;
-
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_constraint
-    where conname = 'habit_categories_layout_columns_check'
-      and conrelid = 'public.habit_categories'::regclass
-  ) then
-    alter table public.habit_categories
-      add constraint habit_categories_layout_columns_check
-      check (layout_columns in (1, 2));
-  end if;
-end
+-- SUPERSEDED: Legacy manual script superseded by supabase/migrations/20261225050000_notification_and_data_integrity_hardening.sql. This file is intentionally a no-op to avoid reintroducing the obsolete 1/2-column constraint. The tracked migration supports 1, 2 or 3 columns and preserves existing category preferences.
+-- Do not execute or reapply this historical SQL file.
+DO $$
+BEGIN
+  RAISE NOTICE 'No changes applied: see supabase/migrations/20261225050000_notification_and_data_integrity_hardening.sql.';
+END
 $$;
-
-commit;
-
--- Verification:
-select id, name, layout_columns
-from public.habit_categories
-order by position, created_at;

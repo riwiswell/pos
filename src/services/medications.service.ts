@@ -222,8 +222,8 @@ export const medicationsService = {
     const safePage = Math.max(0, Math.floor(page));
     const safeSize = Math.max(1, Math.min(100, Math.floor(pageSize) || 50));
 
-    // History is for confirmed actions only. A past scheduled dose that was
-    // never marked taken/skipped is not a medication-history event.
+    // Keep confirmed actions and old doses explicitly marked as unconfirmed.
+    // Unconfirmed rows do not count as taken and never reduce inventory.
     const medications = await medicationsService.list();
     const cycleFilters = medications
       .filter((med) => Boolean(med.id && med.start_date))
@@ -238,8 +238,8 @@ export const medicationsService = {
       .select("*", { count: "exact" })
       .gte("dose_date", fromDate)
       .lte("dose_date", toDate)
-      .in("status", ["taken", "skipped"])
-      .or(cycleFilters.join(","))
+      .in("status", ["taken", "skipped", "unconfirmed"])
+      .or([...cycleFilters, "status.eq.unconfirmed"].join(","))
       .order("scheduled_at", { ascending: false })
       .order("id", { ascending: false })
       .range(safePage * safeSize, safePage * safeSize + safeSize - 1);
@@ -415,10 +415,10 @@ export const medicationsService = {
     if (error) throw error;
   },
 
-  async setStatus(id: string, status: DoseStatus, water?: number, takenAt?: string) {
+  async setStatus(id: string, status: DoseStatus, water?: number, takenAt?: string | null) {
     const patch: { status: string; taken_at?: string | null; snoozed_until?: string | null; water_glasses?: number | null; entry_origin?: string } = { status };
     if (status === "taken") {
-      patch.taken_at = takenAt ?? new Date().toISOString();
+      patch.taken_at = takenAt === undefined ? new Date().toISOString() : takenAt;
       patch.entry_origin = "manual";
       if (water !== undefined) patch.water_glasses = water;
     } else {
