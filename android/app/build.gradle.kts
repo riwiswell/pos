@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
 val androidBuildNumber = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2).coerceAtLeast(2)
@@ -16,7 +17,7 @@ val hasReleaseSigning = listOf(
 
 android {
     namespace = "com.riwiswell.personalos"
-    compileSdk = 35
+    compileSdk = 36
 
     flavorDimensions += "distribution"
     productFlavors {
@@ -68,5 +69,9 @@ android {
 }
 
 dependencies {
+    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")
+    implementation("androidx.health.connect:connect-client:1.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.core:core:1.15.0")
 }
