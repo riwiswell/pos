@@ -887,7 +887,7 @@ async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|
  if(url.pathname==="/api/steam/achievements")return handleSteamAchievements(request,env);
  if(url.pathname==="/api/chess/profile"&&request.method==="GET"){
   const username="ricardowiswell";
-  const headers={Accept:"application/json","User-Agent":"POS-Personal-OS/1.0 (contact: riwiswell@gmail.com)"};
+  const headers={Accept:"application/json","User-Agent":"POS-Personal-OS/1.0"};
   try{
    const base="https://api.chess.com/pub/player/"+username;
    // Chess.com asks clients to serialize requests to avoid 429 responses.
