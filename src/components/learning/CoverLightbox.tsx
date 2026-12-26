@@ -46,14 +46,15 @@ export function CoverLightbox({
         title="Ver imagen ampliada"
         onClick={() => setOpen(true)}
       >
-        <img
-          src={imageSrc}
-          alt={alt}
-          loading="eager"
-          decoding="async"
-          onError={useFallback}
-          className={"block h-full w-full min-h-0 min-w-0 max-h-full max-w-full " + imageClassName}
-          style={{
+        {imageSrc ? (
+          <img
+            src={imageSrc}
+            alt={alt}
+            loading="eager"
+            decoding="async"
+            onError={useFallback}
+            className={"block h-full w-full min-h-0 min-w-0 max-h-full max-w-full " + imageClassName}
+            style={{
             display: "block",
             width: "100%",
             height: "100%",
@@ -62,9 +63,12 @@ export function CoverLightbox({
             maxWidth: "100%",
             maxHeight: "100%",
             objectFit: imageClassName.split(/\s+/).includes("object-contain") ? "contain" : "cover",
-            objectPosition: "center",
-          }}
-        />
+              objectPosition: "center",
+            }}
+          />
+        ) : (
+          <span className="grid h-full w-full place-items-center rounded-xl bg-muted p-2 text-center text-xs font-semibold text-muted-foreground">{title}</span>
+        )}
       </button>
       <DialogContent className="flex max-h-[94vh] w-[min(96vw,1000px)] max-w-[96vw] flex-col items-center justify-center gap-2 border-0 bg-black/95 p-3 text-white shadow-2xl sm:rounded-2xl">
         <DialogTitle className="sr-only">{title}</DialogTitle>
