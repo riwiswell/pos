@@ -6,7 +6,7 @@ type ChatRole="system"|"user"|"assistant";
 type WorkersAiBinding={
  run:(model:string,input:{messages:Array<{role:ChatRole;content:string}>;max_tokens?:number;temperature?:number})=>Promise<unknown>;
 };
-type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
+type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;STEAM_SECONDARY_OWNER_EMAIL?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
 type ServerEntry={fetch:(request:Request,env:unknown,ctx:unknown)=>Promise<Response>|Response};
 const ALLOWED_PUSH_HOSTS = [
  "fcm.googleapis.com",
@@ -673,12 +673,13 @@ async function handleLearningCover(request:Request):Promise<Response>{
 
 const STEAM_PROFILE_ID="76561199548249989";
 const STEAM_SECONDARY_PROFILE_ID="76561198869346814";
-const STEAM_SECONDARY_OWNER_EMAIL="riwiswell@gmail.com";
+
 function steamAccountForRequest(request:Request,user:{id:string;email?:string}){
  const source=new URL(request.url).searchParams.get("source")||"primary";
  if(source==="primary")return {steamId:STEAM_PROFILE_ID,accountLabel:"ricardowiswell"};
  if(source==="brother"){
-  if(String(user.email||"").trim().toLowerCase()!==STEAM_SECONDARY_OWNER_EMAIL)return null;
+  const ownerEmail=String(env.STEAM_SECONDARY_OWNER_EMAIL||"").trim().toLowerCase();
+  if(!ownerEmail||String(user.email||"").trim().toLowerCase()!==ownerEmail)return null;
   return {steamId:STEAM_SECONDARY_PROFILE_ID,accountLabel:"mcdowell_kurumi"};
  }
  return null;
