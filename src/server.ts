@@ -1166,7 +1166,7 @@ async function dispatchDueNotifications(env:Env){
     const profileRows=await profileRead.json() as any[];
     const current=profileRows[0]?.notification_preferences?.hydration;
     const payload=job.payload&&typeof job.payload==="object"?job.payload as Record<string,unknown>:{};
-    if(!current||current.enabled!==true||current.background_push===false||
+    if(!current||current.enabled!==true||current.background_push!==true||
        Number(current.amount_ml)!==Number(payload.amount_ml)||
        current.start_time===undefined||current.end_time===undefined){
      await cancel("Hydration reminders are disabled or no longer match the saved schedule.");continue;
@@ -1175,7 +1175,9 @@ async function dispatchDueNotifications(env:Env){
       Number(String(payload.local_time||"").slice(3,5));
     const startMinute=Number(String(current.start_time).slice(0,2))*60+Number(String(current.start_time).slice(3,5));
     const endMinute=Number(String(current.end_time).slice(0,2))*60+Number(String(current.end_time).slice(3,5));
-    if(!Number.isFinite(currentMinute)||currentMinute<startMinute||currentMinute>endMinute){
+    const interval=Number(current.interval_minutes);
+    if(!Number.isFinite(currentMinute)||currentMinute<startMinute||currentMinute>endMinute||
+       !Number.isInteger(interval)||interval<1||(currentMinute-startMinute)%interval!==0){
      await cancel("Hydration reminder time is outside the saved schedule.");continue;
     }
    }
