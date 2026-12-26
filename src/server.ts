@@ -967,113 +967,204 @@ async function finalizeAlarmOccurrence(env:Env,job:any){
 async function dispatchDueNotifications(env:Env){
  if(!env.SUPABASE_URL||!getPrivilegedSupabaseKey(env)||!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_KEY||!env.VAPID_SUBJECT)return;
  webpush.setVapidDetails(env.VAPID_SUBJECT,env.VAPID_PUBLIC_KEY,env.VAPID_PRIVATE_KEY);
- // Only dequeue jobs for users who can receive them. Otherwise the first 100
- // pending jobs belonging to unsubscribed users can starve every later job.
+
+ const now=new Date();
+ const staleCutoff=new Date(now.getTime()-15*60_000).toISOString();
+ const leaseCutoff=new Date(now.getTime()-10*60_000).toISOString();
+
+ // Expired reminders remain in history but are never replayed after an outage.
+ await supabaseFetch(env,"notification_jobs?status=eq.pending&fire_at=lt."+encodeURIComponent(staleCutoff),{
+  method:"PATCH",
+  body:JSON.stringify({status:"cancelled",claimed_at:null,last_error:"Expired before delivery; stale reminders are not replayed."})
+ }).catch(error=>console.error("[push] Could not expire stale jobs",error instanceof Error?error.message:"unknown"));
+ // A crashed delivery has an unknown outcome. Fail closed rather than risk
+ // sending the same notification twice after a worker restart.
+ await supabaseFetch(env,"notification_jobs?status=eq.processing&claimed_at=lt."+encodeURIComponent(leaseCutoff),{
+  method:"PATCH",
+  body:JSON.stringify({status:"failed",claimed_at:null,last_error:"Delivery outcome unknown: processing lease expired."})
+ }).catch(error=>console.error("[push] Could not close expired delivery leases",error instanceof Error?error.message:"unknown"));
+
  const subscriptionRows=await supabaseFetch(env,"push_subscriptions?select=user_id&limit=1000");
  if(!subscriptionRows.ok)return;
- const userIds=Array.from(new Set((await subscriptionRows.json() as {user_id:string}[]).map((row)=>row.user_id).filter(Boolean)));
+ const userIds=Array.from(new Set((await subscriptionRows.json() as {user_id:string}[]).map(row=>row.user_id).filter(Boolean)));
  if(userIds.length===0)return;
  const userFilter=encodeURIComponent("in.("+userIds.join(",")+")");
- const due=await supabaseFetch(env,"notification_jobs?status=eq.pending&fire_at=lte."+encodeURIComponent(new Date().toISOString())+"&user_id="+userFilter+"&order=fire_at.asc&limit=100");
- if(!due.ok)return;const jobs=await due.json() as any[];
+ // A small per-minute batch prevents a large queue from producing a notification storm.
+ const due=await supabaseFetch(env,
+  "notification_jobs?select=id,user_id,source_type,source_id,fire_at,title,body,payload,status,attempt_count&status=eq.pending&fire_at=lte."+
+  encodeURIComponent(now.toISOString())+"&fire_at=gte."+encodeURIComponent(staleCutoff)+
+  "&user_id="+userFilter+"&order=fire_at.asc&limit=10");
+ if(!due.ok)return;
+ const jobs=await due.json() as any[];
+
  for(const job of jobs){
-   // Re-read the dose immediately before delivery. A job may already have been
-   // loaded by the cron when the user marks the dose as taken in another tab.
+  // Conditional PATCH is the atomic claim: only one concurrent cron invocation
+  // can move a given pending row to processing.
+  const claim=await supabaseFetch(env,
+   "notification_jobs?id=eq."+encodeURIComponent(job.id)+"&status=eq.pending",
+   {method:"PATCH",body:JSON.stringify({status:"processing",claimed_at:new Date().toISOString()})});
+  if(!claim.ok)continue;
+  const claimedRows=await claim.json() as any[];
+  if(!claimedRows.length)continue;
+
+  const updateJob=async(patch:Record<string,unknown>)=>supabaseFetch(env,
+   "notification_jobs?id=eq."+encodeURIComponent(job.id)+"&status=eq.processing",
+   {method:"PATCH",body:JSON.stringify({...patch,claimed_at:null})});
+  const defer=async(reason:string,minutes=5)=>updateJob({
+   status:"pending",
+   fire_at:new Date(Date.now()+minutes*60_000).toISOString(),
+   last_error:reason.slice(0,240)
+  });
+  const cancel=async(reason:string)=>updateJob({status:"cancelled",last_error:reason.slice(0,240)});
+  const fail=async(reason:string)=>updateJob({status:"failed",last_error:reason.slice(0,240)});
+
+  try{
+   // Verify medication state immediately before delivery.
    if(job.source_type==="medication_dose"){
-    const doseRead=await supabaseFetch(env,"medication_doses?id=eq."+encodeURIComponent(job.source_id)+"&user_id=eq."+encodeURIComponent(job.user_id)+"&select=id,status,entry_origin,snoozed_until&limit=1");
-    if(!doseRead.ok){
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({fire_at:new Date(Date.now()+5*60_000).toISOString()})});
-     console.error("[push] Could not verify medication dose; deferred notification",job.id,doseRead.status);
-     continue;
-    }
+    const doseRead=await supabaseFetch(env,
+     "medication_doses?id=eq."+encodeURIComponent(job.source_id)+"&user_id=eq."+encodeURIComponent(job.user_id)+
+     "&select=id,status,entry_origin,snoozed_until&limit=1");
+    if(!doseRead.ok){await defer("Could not verify medication dose.");continue;}
     const doseRows=await doseRead.json() as any[];
     const dose=doseRows[0];
     const complete=!dose||dose.status==="skipped"||(dose.status==="taken"&&dose.entry_origin!=="stock_estimate");
-    if(complete){
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({status:"cancelled"})});
-     continue;
-    }
+    if(complete){await cancel("Dose already completed or no longer exists.");continue;}
     if(dose.status==="snoozed"&&dose.snoozed_until&&new Date(dose.snoozed_until).getTime()>Date.now()){
-     // The snooze trigger created a replacement job for the later time.
-     continue;
+     await cancel("Dose was snoozed; replacement reminder is scheduled.");continue;
     }
     if(dose.status!=="pending"&&dose.status!=="snoozed"&&!(dose.status==="taken"&&dose.entry_origin==="stock_estimate")){
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({status:"cancelled"})});
-     continue;
+     await cancel("Dose is no longer eligible for a reminder.");continue;
     }
    }
+
    if(job.source_type==="relationship"){
-    const prefRead=await supabaseFetch(env,"profiles?id=eq."+encodeURIComponent(job.user_id)+"&select=notification_preferences&limit=1");
-    if(!prefRead.ok){await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({fire_at:new Date(Date.now()+5*60_000).toISOString()})});console.error("[push] Could not verify relationship notification preference; deferred",job.id);continue;}
+    const prefRead=await supabaseFetch(env,
+     "profiles?id=eq."+encodeURIComponent(job.user_id)+"&select=notification_preferences&limit=1");
+    if(!prefRead.ok){await defer("Could not verify relationship notification preference.");continue;}
     const prefRows=await prefRead.json() as any[];
     if(prefRows[0]?.notification_preferences?.relationships===false){
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({status:"cancelled"})});
-     continue;
+     await cancel("Relationship notifications are disabled.");continue;
+    }
+    const eventOn=typeof job.payload?.event_on==="string"?job.payload.event_on:null;
+    if((job.payload?.kind==="birthday"||job.payload?.kind==="anniversary")&&eventOn){
+     const today=bogotaDate(new Date());
+     if(eventOn<today){await cancel("The annual event date has already passed.");continue;}
     }
    }
+
    if(job.source_type==="sleep_schedule"){
-    const prefRead=await supabaseFetch(env,"profiles?id=eq."+encodeURIComponent(job.user_id)+"&select=notification_preferences&limit=1");
-    if(!prefRead.ok){
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({fire_at:new Date(Date.now()+5*60_000).toISOString()})});
-     console.error("[push] Could not verify sleep schedule preference; deferred",job.id);
-     continue;
-    }
+    const prefRead=await supabaseFetch(env,
+     "profiles?id=eq."+encodeURIComponent(job.user_id)+"&select=notification_preferences&limit=1");
+    if(!prefRead.ok){await defer("Could not verify sleep reminder preference.");continue;}
     const prefRows=await prefRead.json() as any[];
     const current=prefRows[0]?.notification_preferences?.sleep_schedule;
     const reminderPayload=job.payload&&typeof job.payload==="object"?job.payload as Record<string,unknown>:{};
-    const matches=Boolean(current)&&current.bedtime===reminderPayload.bedtime&&Number(current.reminder_minutes)===Number(reminderPayload.reminder_minutes);
-    if(!matches){
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({status:"cancelled"})});
-     continue;
-    }
+    const matches=Boolean(current)&&current.bedtime===reminderPayload.bedtime&&
+      Number(current.reminder_minutes)===Number(reminderPayload.reminder_minutes);
+    if(!matches){await cancel("Sleep reminder no longer matches the saved schedule.");continue;}
    }
+
    const subs=await supabaseFetch(env,"push_subscriptions?user_id=eq."+encodeURIComponent(job.user_id));
-   if(!subs.ok){
-    await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({fire_at:new Date(Date.now()+5*60_000).toISOString()})});
-    console.error("[push] Could not read device subscriptions; deferred job to avoid starving the queue",job.id,subs.status);
-    continue;
-   }
+   if(!subs.ok){await defer("Could not read device subscriptions.");continue;}
    const subscriptions=await subs.json() as any[];
-   if(subscriptions.length===0){
-    await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({status:"failed"})});
-    // Do not mark the source alarm as fired when no device received a notification.
-    // If the app is open, its local alarm can still ring and advance the occurrence.
-    console.warn("[push] No subscribed device; marking job failed without consuming the alarm occurrence",job.id);
-    continue;
-   }
+   if(subscriptions.length===0){await fail("No push subscription is available.");continue;}
+
    const payload=job.payload&&typeof job.payload==="object"?job.payload as Record<string,unknown>:{};
-   const targetByType:Record<string,string>={medication_dose:"/salud",medical_appointment:"/salud",sleep_schedule:"/salud",relationship:"/relaciones",work_session:"/trabajo",alarm:"/inicio"};
+   const targetByType:Record<string,string>={
+    medication_dose:"/salud",medical_appointment:"/salud",sleep_schedule:"/salud",
+    relationship:"/relaciones",work_session:"/trabajo",alarm:"/inicio",hydration:"/salud"
+   };
    const targetUrl=targetByType[job.source_type]??"/inicio";
-   const notificationTag=job.source_type==="medication_dose"?`pos:medication:${job.source_id}`:job.source_type==="alarm"?`pos:alarm:${job.source_id}`:job.source_type==="sleep_schedule"?`pos:sleep:${job.source_id}`:job.id;
-   const notification={title:job.title,body:job.body??"",tag:notificationTag,data:{type:"scheduled-notification",url:targetUrl,...(job.source_type==="medication_dose"&&typeof payload.dose_id==="string"?{doseId:payload.dose_id}:{})}};
+   const notificationTag=job.source_type==="medication_dose"?`pos:medication:${job.source_id}`:
+    job.source_type==="alarm"?`pos:alarm:${job.source_id}`:
+    job.source_type==="sleep_schedule"?`pos:sleep:${job.source_id}`:job.id;
+   const notification={
+    title:job.title,body:job.body??"",tag:notificationTag,
+    data:{type:"scheduled-notification",url:targetUrl,
+     ...(job.source_type==="medication_dose"&&typeof payload.dose_id==="string"?{doseId:payload.dose_id}:{})}
+   };
    let delivered=0;
    let retryableFailure=false;
-   for(const row of subscriptions){try{await webpush.sendNotification(row.subscription,JSON.stringify(notification));delivered+=1;}catch(e){const status=(e as any)?.statusCode;if(status===404||status===410){await supabaseFetch(env,"push_subscriptions?id=eq."+encodeURIComponent(row.id),{method:"DELETE"});}else{retryableFailure=true;}}}
-   // Avoid leaving permanently undeliverable jobs at the head of the due queue.
+   for(const row of subscriptions){
+    try{
+     await webpush.sendNotification(row.subscription,JSON.stringify(notification));
+     delivered+=1;
+    }catch(error){
+     const status=(error as any)?.statusCode;
+     if(status===404||status===410){
+      await supabaseFetch(env,"push_subscriptions?id=eq."+encodeURIComponent(row.id),{method:"DELETE"});
+     }else{
+      retryableFailure=true;
+     }
+    }
+   }
+
    if(delivered===0){
     if(retryableFailure){
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({fire_at:new Date(Date.now()+5*60_000).toISOString()})});
-     console.warn("[push] Temporary delivery failure; rescheduled for retry",job.id);
+     const attempts=Number(job.attempt_count||0)+1;
+     const exhausted=attempts>=5;
+     const delayMinutes=Math.min(60,5*Math.pow(2,attempts-1));
+     await updateJob({
+      status:exhausted?"failed":"pending",
+      attempt_count:attempts,
+      fire_at:new Date(Date.now()+delayMinutes*60_000).toISOString(),
+      last_error:exhausted?"Push delivery failed after 5 attempts.":"Temporary push delivery failure."
+     });
+     console.warn("[push] Delivery attempt failed",job.id,attempts);
     }else{
-     await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({status:"failed"})});
-     // Expired endpoints are removed above; preserve the alarm itself because
-     // no device successfully received the reminder.
-     console.warn("[push] All push subscriptions expired; marking job failed without consuming the alarm occurrence",job.id);
+     await fail("All push subscriptions have expired or are invalid.");
     }
     continue;
    }
-   const marked=await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({status:"sent",sent_at:new Date().toISOString()})});
-   if(!marked.ok){await supabaseFetch(env,"notification_jobs?id=eq."+encodeURIComponent(job.id),{method:"PATCH",body:JSON.stringify({fire_at:new Date(Date.now()+5*60_000).toISOString()})});console.error("[push] Delivered notification but could not mark job as sent; deferred reconciliation",job.id,marked.status);continue;}
-   const repeat=job.payload?.repeat_rule;
+
+   // Mark as sent before scheduling the next occurrence. If this write fails,
+   // leave the lease to expire into failed rather than risking a duplicate send.
+   const marked=await updateJob({status:"sent",sent_at:new Date().toISOString(),last_error:null});
+   if(!marked.ok){console.error("[push] Delivered but could not mark job sent",job.id,marked.status);continue;}
+
+   const repeat=payload.repeat_rule;
    if(job.source_type==="alarm"){
-    try{await finalizeAlarmOccurrence(env,job)}catch(error){console.error("[push] Could not synchronize fired alarm",job.source_id,error)}
-   }
-   else if(repeat==="daily"||repeat==="weekly"){
+    try{await finalizeAlarmOccurrence(env,job);}
+    catch(error){console.error("[push] Could not synchronize fired alarm",job.source_id,error);}
+   }else if(repeat==="daily"||repeat==="weekly"){
     const next=new Date(job.fire_at);
     const stepDays=repeat==="weekly"?7:1;
-    do{next.setDate(next.getDate()+stepDays)}while(next.getTime()<=Date.now());
-    await supabaseFetch(env,"notification_jobs",{method:"POST",body:JSON.stringify({user_id:job.user_id,source_type:job.source_type,source_id:job.source_id,fire_at:next.toISOString(),title:job.title,body:job.body,payload:job.payload,status:"pending"})});
+    do{next.setDate(next.getDate()+stepDays);}while(next.getTime()<=Date.now());
+    await supabaseFetch(env,"notification_jobs",{
+     method:"POST",body:JSON.stringify({
+      user_id:job.user_id,source_type:job.source_type,source_id:job.source_id,
+      fire_at:next.toISOString(),title:job.title,body:job.body,payload:job.payload,status:"pending"
+     })
+    });
+   }else if(job.source_type==="relationship"&&(payload.kind==="birthday"||payload.kind==="anniversary")&&typeof payload.event_on==="string"){
+    const eventYear=Number(payload.event_on.slice(0,4));
+    const nextEvent=annualDate(payload.event_on,eventYear+1);
+    if(nextEvent){
+     const nextFire=new Date(nextEvent.getTime()-7*86_400_000);
+     nextFire.setUTCHours(14,0,0,0);
+     if(nextFire.getTime()>Date.now()){
+      await supabaseFetch(env,"notification_jobs",{
+       method:"POST",body:JSON.stringify({
+        user_id:job.user_id,source_type:"relationship",source_id:job.source_id,
+        fire_at:nextFire.toISOString(),title:job.title,body:job.body,
+        payload:{...payload,event_on:nextEvent.toISOString().slice(0,10),repeat_rule:"annual"},status:"pending"
+       })
+      });
+     }
+    }
    }
+  }catch(error){
+   const attempts=Number(job.attempt_count||0)+1;
+   const exhausted=attempts>=5;
+   const delayMinutes=Math.min(60,5*Math.pow(2,attempts-1));
+   await updateJob({
+    status:exhausted?"failed":"pending",
+    attempt_count:attempts,
+    fire_at:new Date(Date.now()+delayMinutes*60_000).toISOString(),
+    last_error:(error instanceof Error?error.message:"Unexpected notification error").slice(0,240)
+   }).catch(()=>undefined);
+   console.error("[push] Job processing failed",job.id,attempts);
+  }
  }
 }
 async function normalizeCatastrophicSsrResponse(response:Response){if(response.status<500)return response;const ct=response.headers.get("content-type")??"";if(!ct.includes("application/json"))return response;const body=await response.clone().text();try{const p=JSON.parse(body);if(p.unhandled===true&&p.message==="HTTPError"){console.error(consumeLastCapturedError()??new Error("h3 swallowed SSR error"));return new Response(renderErrorPage(),{status:500,headers:{"content-type":"text/html; charset=utf-8"}})}}catch{}return response}
