@@ -35,6 +35,8 @@ export function IntegrationsPage() {
   const [notice, setNotice] = useState("");
   const [healthConnectAvailable, setHealthConnectAvailable] = useState(false);
   const [healthConnectBusy, setHealthConnectBusy] = useState(false);
+  const [steamBusy, setSteamBusy] = useState(false);
+  const [steamSummary, setSteamSummary] = useState<{ games: number; minutes: number } | null>(null);
 
   const api = useCallback(async (path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: Record<string, unknown>) => {
     if (!token) throw new Error("Inicia sesión de nuevo para administrar tus conexiones.");
@@ -87,6 +89,16 @@ export function IntegrationsPage() {
     window.addEventListener("pos-health-connect-result", receive);
     return () => window.removeEventListener("pos-health-connect-result", receive);
   }, [session?.user?.id]);
+
+  const syncSteam = async () => {
+    setSteamBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/steam/library");
+      setSteamSummary({ games: Number(result.game_count) || 0, minutes: Number(result.total_playtime_minutes) || 0 });
+      setNotice("Biblioteca de Steam actualizada. Los juegos, tiempos y logros se muestran en Ocio Digital.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo sincronizar Steam."); }
+    finally { setSteamBusy(false); }
+  };
 
   const connectStrava = async () => {
     setBusy(true); setError("");
@@ -150,8 +162,9 @@ export function IntegrationsPage() {
             </div>
             <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">Integración incluida</span>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">Steam ya está integrado en Ocio Digital. La sincronización de biblioteca y tiempos se administra desde ese módulo para mantener los datos de Steam junto al historial y progreso de POS, sin duplicar juegos.</p>
-          <a href="/ocio" className="mt-3 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4">Abrir Ocio Digital <ExternalLink className="h-3.5 w-3.5" /></a>
+          <p className="mt-3 text-sm text-muted-foreground">Conecta y actualiza tu biblioteca desde aquí. Los juegos, tiempos y logros aparecen en Ocio Digital.</p>
+          {steamSummary && <p className="mt-2 text-xs text-muted-foreground">{steamSummary.games.toLocaleString("es-CO")} juegos · {(steamSummary.minutes / 60).toLocaleString("es-CO", { maximumFractionDigits: 1 })} h registradas en Steam.</p>}
+          <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => void syncSteam()} disabled={steamBusy}><RefreshCw className={"mr-1.5 h-4 w-4 " + (steamBusy ? "animate-spin" : "")} />{steamBusy ? "Sincronizando…" : "Sincronizar Steam"}</Button><a href="/ocio" className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4">Abrir Ocio Digital <ExternalLink className="h-3.5 w-3.5" /></a></div>
         </article>
       </section>
 
@@ -196,7 +209,7 @@ export function IntegrationsPage() {
         <div className="flex items-center gap-2"><Watch className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Samsung Health y Galaxy Watch</h2><p className="text-xs text-muted-foreground">Entrenamientos del reloj y del teléfono · solo lectura</p></div></div>
         <p className="text-sm text-muted-foreground">Conecta Samsung Health para importar tus entrenamientos a Deportes. Tú eliges qué permisos compartir y puedes revocarlos cuando quieras.</p>
         {healthConnectAvailable ? <Button size="sm" onClick={() => { setHealthConnectBusy(true); setError(""); setNotice(""); window.PosHealthConnect?.connect(); }} disabled={healthConnectBusy}><Watch className="mr-1.5 h-4 w-4" />{healthConnectBusy ? "Esperando autorización…" : "Conectar Samsung Health"}</Button> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">Esta conexión está disponible desde la aplicación Android de Personal OS.</p>}
-        <p className="text-[11px] text-muted-foreground">Se importan entrenamientos de los últimos 12 meses. No se modifican datos del reloj ni de Samsung Health.</p>
+        <p className="text-[11px] text-muted-foreground">En Samsung Health, activa el uso compartido con Health Connect. Se importan entrenamientos de los últimos 12 meses que provengan de Samsung Health. No se modifican datos del reloj.</p>
       </section>
       <section className="glass space-y-3 rounded-2xl p-4"><h2 className="font-semibold">Otras plataformas</h2><div className="grid gap-3 sm:grid-cols-2">
         <article className="rounded-xl border p-3"><h3 className="font-medium">Garmin Connect</h3><p className="mt-1 text-sm text-muted-foreground">Conexión pendiente de habilitación oficial.</p></article>
