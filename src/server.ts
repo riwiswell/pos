@@ -999,8 +999,8 @@ async function dispatchDueNotifications(env:Env){
  const userFilter=encodeURIComponent("in.("+userIds.join(",")+")");
  // A small per-minute batch prevents a large queue from producing a notification storm.
  const due=await supabaseFetch(env,
-  "notification_jobs?select=id,user_id,source_type,source_id,fire_at,title,body,payload,status,attempt_count&status=eq.pending&fire_at=lte."+
-  encodeURIComponent(now.toISOString())+"&fire_at=gte."+encodeURIComponent(staleCutoff)+
+  "notification_jobs?select=id,user_id,source_type,source_id,fire_at,title,body,payload,status,attempt_count&status=eq.pending"+
+  "&and="+encodeURIComponent("(fire_at.gte."+staleCutoff+",fire_at.lte."+now.toISOString()+")")+
   "&user_id="+userFilter+"&order=fire_at.asc&limit=10");
  if(!due.ok)return;
  const jobs=await due.json() as any[];
