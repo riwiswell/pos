@@ -25,6 +25,8 @@ La autorización de la biblioteca secundaria ya no contiene el correo del propie
 
 No guardes ese correo en `.env.example`, en una migración SQL ni en el repositorio. El identificador de Steam de la biblioteca secundaria continúa siendo un dato de configuración del servidor.
 
+Configura también `STEAM_SECONDARY_PROFILE_ID` y, opcionalmente, `STEAM_SECONDARY_ACCOUNT_LABEL` como secretos/variables del Worker. Los endpoints heredados pueden usar `STEAM_PRIMARY_PROFILE_ID` y `STEAM_PRIMARY_ACCOUNT_LABEL`; el perfil de Chess.com se configura con `CHESS_USERNAME`. Ninguno de estos identificadores debe volver a quedar escrito en el código.
+
 ## Aplicación Strava
 
 Crear la aplicación en https://www.strava.com/settings/api y establecer el dominio de callback en `pos.riwiswell.workers.dev`. URI exacta:
