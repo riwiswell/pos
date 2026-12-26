@@ -50,7 +50,7 @@ class HealthConnectActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val end = Instant.now()
-                val range = TimeRangeFilter.between(end.minus(Duration.ofDays(365)), end)
+                val range = TimeRangeFilter.between(end.minus(Duration.ofDays(30)), end)
                 val sessions = readAll(ExerciseSessionRecord::class, range)
                 val distances = if (distancePermission in grantedPermissions) readAll(DistanceRecord::class, range) else emptyList()
                 val calories = if (caloriesPermission in grantedPermissions) readAll(TotalCaloriesBurnedRecord::class, range) else emptyList()
