@@ -244,7 +244,7 @@ async function steamAccountForRequest(request: Request, env: Env, user: PosUser)
   if (source === "brother") {
     const ownerEmail = String(env.STEAM_SECONDARY_OWNER_EMAIL || "").trim().toLowerCase();
     const steamId = String(env.STEAM_SECONDARY_PROFILE_ID || "").trim();
-    if (!ownerEmail || !/^\\d{17}$/.test(steamId)
+    if (!ownerEmail || !/^\d{17}$/.test(steamId)
         || String(user.email || "").trim().toLowerCase() !== ownerEmail) return null;
     return {
       steamId,
