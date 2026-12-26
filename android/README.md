@@ -6,7 +6,7 @@ Personal OS comparte la misma aplicación web y base de datos, pero ofrece dos f
 - Nombre: `Personal OS`
 - Aplicación web: `https://pos.riwiswell.workers.dev`
 - SDK objetivo: Android 15 / API 35
-- SDK mínimo: Android 7.0 / API 24
+- SDK mínimo: Android 8.0 / API 26
 
 La aplicación web permanece en el servidor. Los cambios de pantallas, módulos, estilos y lógica web llegan al abrir POS, sin reconstruir el instalador.
 
