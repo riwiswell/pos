@@ -27,7 +27,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -158,7 +157,9 @@ final class AppUpdater {
         String metadataUrl = null;
         String apkUrl = null;
         String assetDigest = null;
-        long fallbackVersionCode = 0L;
+        // The existing android-latest APK was built by Android workflow run #4.
+        // Future signed releases publish latest.json with their exact versionCode.
+        long fallbackVersionCode = 4L;
         String fallbackVersionName = release.optString("name", "Nueva versión");
 
         for (int i = 0; i < assets.length(); i++) {
@@ -175,12 +176,7 @@ final class AppUpdater {
                 if (digest.startsWith("sha256:")) {
                     assetDigest = digest.substring("sha256:".length()).toLowerCase();
                 }
-                String updatedAt = asset.optString("updated_at", "");
-                try {
-                    fallbackVersionCode = Instant.parse(updatedAt).getEpochSecond();
-                } catch (Exception ignored) {
-                    fallbackVersionCode = 0L;
-                }
+                // Keep the known embedded APK version when latest.json is absent.
             }
         }
         if (apkUrl == null || assetDigest == null || !assetDigest.matches("[0-9a-f]{64}")) {
