@@ -267,7 +267,69 @@ UPDATE public.medication_doses
    AND COALESCE(snoozed_until, scheduled_at) < now() - interval '7 days';
 
 
--- 7) Enforce a transaction-safe daily AI quota per authenticated user.
+-- 7) Add missing leading-column indexes for public foreign keys.
+-- This is schema-driven and idempotent: existing PK/unique/secondary indexes
+-- are recognized and left untouched. Names are deterministic and <=63 chars.
+DO $fk_indexes$
+DECLARE
+  fk record;
+  index_name text;
+BEGIN
+  FOR fk IN
+    SELECT
+      c.oid AS constraint_oid,
+      c.conname,
+      c.conrelid AS table_oid,
+      c.conrelid::regclass AS table_ref,
+      array_agg(format('%I', a.attname) ORDER BY key_col.ordinality) AS quoted_columns,
+      array_agg(key_col.attnum ORDER BY key_col.ordinality) AS key_attnums,
+      n.nspname,
+      t.relname AS table_name
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS key_col(attnum, ordinality)
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = key_col.attnum
+    WHERE c.contype = 'f'
+      AND n.nspname = 'public'
+    GROUP BY c.oid, c.conname, c.conrelid, n.nspname, t.relname
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1
+        FROM pg_index i
+        JOIN pg_class idx ON idx.oid = i.indexrelid
+        JOIN pg_am am ON am.oid = idx.relam
+       WHERE i.indrelid = fk.table_oid
+         AND i.indisvalid
+         AND i.indisready
+         AND i.indpred IS NULL
+         AND i.indexprs IS NULL
+         AND am.amname = 'btree'
+         AND i.indnkeyatts >= cardinality(fk.key_attnums)
+         AND ARRAY(
+           SELECT indexed_col.attnum
+             FROM unnest(i.indkey) WITH ORDINALITY AS indexed_col(attnum, ordinality)
+            WHERE indexed_col.ordinality <= cardinality(fk.key_attnums)
+            ORDER BY indexed_col.ordinality
+         ) = fk.key_attnums
+    ) THEN
+      index_name := left('idx_fk_' || fk.table_name || '_' || fk.conname, 54)
+                    || '_' || substr(md5(fk.constraint_oid::text), 1, 8);
+      EXECUTE format(
+        'CREATE INDEX IF NOT EXISTS %I ON %s USING btree (%s)',
+        index_name,
+        fk.table_ref,
+        array_to_string(fk.quoted_columns, ', ')
+      );
+    END IF;
+  END LOOP;
+END
+$fk_indexes$;
+
+-- 8) Enforce a transaction-safe daily AI quota per authenticated user.
+-- The advisory transaction lock prevents concurrent tabs/requests from racing
+-- past the daily limit. A failed AI call still consumes one reservation.
+
 -- The advisory transaction lock prevents concurrent tabs/requests from racing
 -- past the daily limit. A failed AI call still consumes one reservation.
 ALTER TABLE public.ai_runs ENABLE ROW LEVEL SECURITY;
