@@ -362,9 +362,10 @@ type HydrationSchedule = {
  end_time: string;
  interval_minutes: number;
  amount_ml: number;
+ daily_goal_ml: number;
 };
 const DEFAULT_HYDRATION_SCHEDULE: HydrationSchedule = {
- enabled: true, start_time: "08:00", end_time: "21:30", interval_minutes: 90, amount_ml: 325
+ enabled: true, start_time: "08:00", end_time: "21:30", interval_minutes: 90, amount_ml: 325, daily_goal_ml: 2250
 };
 function normalizeClockTime(value:unknown,fallback:string,label:string):string {
  const raw=String(value??fallback).trim();
@@ -398,11 +399,13 @@ function normalizeHydrationSchedule(input:unknown, fallback:HydrationSchedule):H
   start_time:normalizeClockTime(value.start_time,fallback.start_time,"inicio"),
   end_time:normalizeClockTime(value.end_time,fallback.end_time,"final"),
   interval_minutes:typeof value.interval_minutes==="number"&&Number.isInteger(value.interval_minutes)?value.interval_minutes:fallback.interval_minutes,
-  amount_ml:typeof value.amount_ml==="number"&&Number.isInteger(value.amount_ml)?value.amount_ml:fallback.amount_ml
+  amount_ml:typeof value.amount_ml==="number"&&Number.isInteger(value.amount_ml)?value.amount_ml:fallback.amount_ml,
+  daily_goal_ml:typeof value.daily_goal_ml==="number"&&Number.isInteger(value.daily_goal_ml)?value.daily_goal_ml:fallback.daily_goal_ml
  };
  if(clockMinutes(next.end_time)<=clockMinutes(next.start_time))throw new Error("La hora final debe ser posterior a la hora inicial.");
  if(![30,45,60,90,120,180].includes(next.interval_minutes))throw new Error("Selecciona un intervalo de hidratación válido.");
  if(next.amount_ml<100||next.amount_ml>1000)throw new Error("La cantidad del recordatorio debe estar entre 100 y 1000 ml.");
+ if(next.daily_goal_ml<500||next.daily_goal_ml>5000||next.daily_goal_ml%250!==0)throw new Error("El objetivo diario debe estar entre 500 y 5000 ml, en incrementos de 250 ml.");
  return next;
 }
 async function syncHydrationJobs(env:Env,userId:string,input?:unknown) {
