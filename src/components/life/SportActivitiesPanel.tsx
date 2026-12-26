@@ -25,7 +25,7 @@ type SportActivity = {
   distance_km: number | null;
   calories_kcal: number | null;
   notes: string | null;
-  source: "manual" | "historical_habit" | "strava";
+  source: "manual" | "historical_habit" | "strava" | "health_connect";
 };
 
 const SPORT_LABEL: Record<SportType, string> = {
@@ -398,7 +398,7 @@ export function SportActivitiesPanel() {
                           <p className="font-medium">{item.activity_name}</p>
                           <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{SPORT_LABEL[activitySport]}</span>
                           <span className="rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">
-                            {item.source === "historical_habit" ? "Historial importado" : item.source === "strava" ? "Strava" : "Manual"}
+                            {item.source === "historical_habit" ? "Historial importado" : item.source === "strava" ? "Strava" : item.source === "health_connect" ? "Samsung Health" : "Manual"}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
