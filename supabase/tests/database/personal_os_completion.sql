@@ -1,6 +1,6 @@
 begin;
 
-select plan(101);
+select plan(102);
 
 select has_table('public','relationships','relationships exists');
 select has_column('public','relationships','contact_frequency_days','relationship frequency exists');
@@ -315,6 +315,15 @@ select ok((
     where tgrelid='public.health_bowel_logs'::regclass
       and tgname='health_bowel_logs_updated_at' and not tgisinternal)
 ), 'bowel log edits maintain updated_at');
+
+select ok((
+  select exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.medication_doses'::regclass
+       and conname = 'medication_doses_status_check'
+       and pg_get_constraintdef(oid) like '%unconfirmed%'
+  )
+), 'old medication doses can be stored as neutral unconfirmed records');
 
 select * from finish();
 rollback;
