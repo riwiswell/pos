@@ -6,7 +6,7 @@ type ChatRole="system"|"user"|"assistant";
 type WorkersAiBinding={
  run:(model:string,input:{messages:Array<{role:ChatRole;content:string}>;max_tokens?:number;temperature?:number})=>Promise<unknown>;
 };
-type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;STEAM_PRIMARY_PROFILE_ID?:string;STEAM_PRIMARY_ACCOUNT_LABEL?:string;STEAM_SECONDARY_OWNER_EMAIL?:string;STEAM_SECONDARY_PROFILE_ID?:string;STEAM_SECONDARY_ACCOUNT_LABEL?:string;CHESS_USERNAME?:string;AI_DAILY_LIMIT?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
+type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;STEAM_PRIMARY_PROFILE_ID?:string;STEAM_PRIMARY_ACCOUNT_LABEL?:string;STEAM_SECONDARY_OWNER_EMAIL?:string;STEAM_SECONDARY_PROFILE_ID?:string;STEAM_SECONDARY_ACCOUNT_LABEL?:string;CHESS_USERNAME?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
 type ServerEntry={fetch:(request:Request,env:unknown,ctx:unknown)=>Promise<Response>|Response};
 const ALLOWED_PUSH_HOSTS = [
  "fcm.googleapis.com",
@@ -302,13 +302,12 @@ async function reserveAssistantRun(request:Request,env:Env,kind:"chat"|"briefing
  if(!authHeader||!env.SUPABASE_URL||!publishableKey){
   return json({error:"No se pudo verificar el límite diario de IA. Intenta de nuevo más tarde."},503);
  }
- const configuredLimit=Number(env.AI_DAILY_LIMIT??30);
- const dailyLimit=Number.isInteger(configuredLimit)&&configuredLimit>=1&&configuredLimit<=1000?configuredLimit:30;
+ const dailyLimit=30;
  try{
   const response=await fetch(env.SUPABASE_URL+"/rest/v1/rpc/claim_personal_os_ai_run",{
    method:"POST",
    headers:{apikey:publishableKey,Authorization:authHeader,"Content-Type":"application/json"},
-   body:JSON.stringify({p_kind:kind,p_daily_limit:dailyLimit})
+   body:JSON.stringify({p_kind:kind})
   });
   if(!response.ok){
    console.error("[assistant] daily quota reservation failed",response.status);
