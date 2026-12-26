@@ -8,5 +8,3 @@ begin
 end $$;
 alter table public.sport_activities add constraint sport_activities_source_check
   check (source in ('manual','historical_habit','strava','health_connect'));
-create unique index if not exists sport_activities_user_source_record_health_idx
-  on public.sport_activities(user_id,source_record_id) where source_record_id is not null;
