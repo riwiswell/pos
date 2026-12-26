@@ -916,10 +916,14 @@ async function handleSteamAchievements(request:Request,env:Env):Promise<Response
 async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
  const url=new URL(request.url);
  if(url.pathname==="/api/learning-cover-image")return handleLearningCoverImage(request,ctx);
- if(url.pathname==="/api/learning-cover")return handleLearningCover(request);
+ if(url.pathname==="/api/learning-cover"){
+  const user=await userFromBearer(request,env);if(!user)return json({error:"Inicia sesión para buscar portadas."},401);
+  return handleLearningCover(request);
+ }
  if(url.pathname==="/api/steam/library")return handleSteamLibrary(request,env);
  if(url.pathname==="/api/steam/achievements")return handleSteamAchievements(request,env);
  if(url.pathname==="/api/chess/profile"&&request.method==="GET"){
+  const user=await userFromBearer(request,env);if(!user)return json({error:"Inicia sesión para consultar Chess.com."},401);
   const username=String(env.CHESS_USERNAME||"").trim().toLowerCase();
   if(!/^[a-z0-9_-]{3,25}$/.test(username))return json({error:"El perfil de Chess.com no está configurado en el servidor."},503);
   const headers={Accept:"application/json","User-Agent":"POS-Personal-OS/1.0"};
