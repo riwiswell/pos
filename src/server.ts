@@ -47,9 +47,16 @@ async function syncRelationshipJobs(env:Env,userId:string,enabled:boolean){
   const name=String(relation.name||"Relación importante");
   for(const [field,kind,label] of [["birthday","birthday","Cumpleaños"],["anniversary","anniversary","Aniversario"]] as const){
    const reference=relation[field] as string|null;if(!reference)continue;
-   let event=annualDate(reference,now.getUTCFullYear());if(!event)continue;
-   if(event.getTime()<Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()))event=annualDate(reference,now.getUTCFullYear()+1)??event;
-   const reminderAt=new Date(event.getTime()-7*86400000);reminderAt.setUTCHours(14,0,0,0);add(relation,reminderAt,label+" de "+name,label+" de "+name+" en una semana.",kind,event.toISOString().slice(0,10));
+   const today=bogotaDate(now);
+   const currentYear=Number(today.slice(0,4));
+   let event=annualDate(reference,currentYear);if(!event)continue;
+   let eventOn=event.toISOString().slice(0,10);
+   if(eventOn<today){event=annualDate(reference,currentYear+1)??event;eventOn=event.toISOString().slice(0,10);}
+   let reminderAt=new Date(event.getTime()-7*86400000);reminderAt.setUTCHours(14,0,0,0);
+   // When POS is connected fewer than seven days before the event, send one
+   // immediate reminder instead of silently missing the birthday this year.
+   if(reminderAt.getTime()<=now.getTime()&&eventOn>=today)reminderAt=new Date(now.getTime()+5_000);
+   add(relation,reminderAt,label+" de "+name,label+" de "+name+" en una semana.",kind,eventOn);
   }
   if(relation.next_contact_on){const fire=new Date(String(relation.next_contact_on)+"T14:00:00.000Z");add(relation,fire,"Seguimiento: "+name,"Hoy tienes previsto cuidar esta relación.","relationship_follow_up",String(relation.next_contact_on))}
  }
