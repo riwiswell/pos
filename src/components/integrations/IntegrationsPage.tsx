@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, CheckCircle2, Cloud, ExternalLink, Link2, RefreshCw, ShieldCheck, Smartphone, Watch } from "lucide-react";
+import { Activity, CheckCircle2, Cloud, ExternalLink, Gamepad2, Link2, RefreshCw, ShieldCheck, Smartphone, Watch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -106,11 +106,32 @@ export function IntegrationsPage() {
     <div className="mx-auto max-w-5xl space-y-5 pb-20">
       <header className="space-y-1">
         <div className="flex items-center gap-2"><Link2 className="h-5 w-5 text-primary" /><h1 className="text-xl font-semibold">Cuentas e integraciones</h1></div>
-        <p className="text-sm text-muted-foreground">Conecta las plataformas donde registras tus entrenamientos y dispositivos. Cada usuario autoriza su propia cuenta; tus conexiones no se comparten con otras personas.</p>
+        <p className="text-sm text-muted-foreground">Administra las plataformas y servicios que conectas con tu Personal OS. Cada usuario autoriza su propia cuenta; tus conexiones no se comparten con otras personas.</p>
       </header>
 
       {notice && <p role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm">{notice}</p>}
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+
+      <section className="glass space-y-3 rounded-2xl p-4">
+        <div>
+          <h2 className="font-semibold">Ocio y videojuegos</h2>
+          <p className="text-xs text-muted-foreground">Bibliotecas, actividad y progreso en plataformas de juegos.</p>
+        </div>
+        <article className="rounded-xl border p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-[#66c0f4]"><Gamepad2 className="h-6 w-6" /></span>
+              <div>
+                <h3 className="font-semibold">Steam</h3>
+                <p className="text-xs text-muted-foreground">Biblioteca, tiempo jugado, juegos familiares y logros.</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">Integración incluida</span>
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground">Steam ya está integrado en Ocio Digital. La sincronización de biblioteca y tiempos se administra desde ese módulo para mantener los datos de Steam junto al historial y progreso de POS, sin duplicar juegos.</p>
+          <a href="/ocio" className="mt-3 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4">Abrir Ocio Digital <ExternalLink className="h-3.5 w-3.5" /></a>
+        </article>
+      </section>
 
       <section className="glass space-y-4 rounded-2xl p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -150,7 +171,7 @@ export function IntegrationsPage() {
       </section>
 
       <section className="space-y-3">
-        <div><h2 className="font-semibold">Otras plataformas y relojes</h2><p className="text-xs text-muted-foreground">Estas conexiones están identificadas en el centro para que puedas ver qué falta para cada una. No se muestran como conectadas hasta contar con una integración real.</p></div>
+        <div><h2 className="font-semibold">Otras integraciones de salud y deporte</h2><p className="text-xs text-muted-foreground">Estas conexiones están identificadas en el centro para que puedas ver qué falta para cada una. No se muestran como conectadas hasta contar con una integración real.</p></div>
         <div className="grid gap-3 sm:grid-cols-2">
           <article className="glass space-y-2 rounded-2xl p-4">
             <div className="flex items-center gap-2"><Watch className="h-5 w-5 text-primary" /><h3 className="font-semibold">Samsung Health / Galaxy Watch</h3></div>
