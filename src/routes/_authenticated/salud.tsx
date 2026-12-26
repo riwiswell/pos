@@ -21,8 +21,12 @@ function HealthPage(){
   if(typeof search["dose"]==="string"&&(search["action"]==="take"||search["action"]==="snooze"))setTab("meds");
  },[search["dose"],search["action"]]);
  const{data:profile}=useProfile();const hidden=profile?.hidden_features||{};const tabs=[["hydration","Hidratación",false],["meds","Medicamentos",false],["sleep","Sueño",false],["metrics","Medidas del cuerpo",false],["cycle","Ciclo",hidden["health.cycle"]===true],["appointments","Citas",hidden["health.appointments"]===true],["nutrition","Nutrición",hidden["health.nutrition"]===true],["bowel","Idas al baño",false]].filter((x:any)=>!x[2]);const current=tabs.some((x:any)=>x[0]===tab)?tab:tabs[0]?.[0]||"meds";const tabIcons:Record<string,any>={meds:Pill,sleep:CalendarHeart,metrics:HeartPulse,hydration:Droplets,bowel:Toilet,cycle:CalendarHeart,appointments:ClipboardList,nutrition:Leaf};return <div className="space-y-5 pb-24"><GlobalDateHeader/><div><h1 className="flex items-center gap-2 text-xl font-semibold">Salud <HelpTip helpKey="health" /></h1><p className="text-sm text-muted-foreground">Medicamentos, sueño, medidas, signos vitales y seguimiento diario.</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tabs.map(([k,v])=>{const Icon=tabIcons[k as string]||HeartPulse;return <button key={k as string} onClick={()=>setTab(k as string)} aria-pressed={current===k} className={"flex min-h-12 min-w-0 items-center justify-start gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold leading-tight shadow-sm transition-colors "+(current===k?"border-primary bg-primary text-primary-foreground shadow":"border-border bg-card text-card-foreground hover:border-primary/50 hover:bg-accent")}><span className={"grid h-5 w-5 shrink-0 place-items-center rounded-md "+(current===k?"bg-primary-foreground/15":"bg-primary/10 text-primary")}><Icon className="h-3.5 w-3.5"/></span><span className="min-w-0 leading-tight">{v as string}</span></button>})}</div>{current==="hydration"?<HydrationCard/>:current==="bowel"?<BowelLogPanel/>:current==="meds"?<Medications/>:current==="sleep"?<SleepPanel/>:current==="metrics"?<HealthMetricsPanel/>:current==="cycle"?<Cycle/>:current==="appointments"?<Appointments/>:<Nutrition/>}</div>}
-type HydrationConfig = { enabled: boolean; start_time: string; end_time: string; interval_minutes: number; amount_ml: number; background_push?: boolean };
-const DEFAULT_HYDRATION: HydrationConfig = { enabled: true, start_time: "08:00", end_time: "21:30", interval_minutes: 90, amount_ml: WATER_GLASS_ML };
+type HydrationConfig = { enabled: boolean; start_time: string; end_time: string; interval_minutes: number; amount_ml: number; daily_goal_ml: number; background_push?: boolean };
+const DEFAULT_HYDRATION: HydrationConfig = { enabled: true, start_time: "08:00", end_time: "21:30", interval_minutes: 90, amount_ml: WATER_GLASS_ML, daily_goal_ml: 2250 };
+const WATER_GOAL_OPTIONS = Array.from({ length: 19 }, (_, index) => 500 + index * 250);
+function formatWaterGoal(amountMl: number) {
+ return (amountMl / 1000).toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " L";
+}
 
 function normalizeHydrationTime(value: unknown): string | null {
  const raw=String(value??"").trim();
@@ -180,9 +184,9 @@ function HydrationCard(){
  return <section className="glass space-y-4 rounded-2xl p-4">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <div><h2 className="flex items-center gap-1 font-semibold">💧 Hidratación <HelpTip helpKey="hydration.daily" /></h2><p className="text-xs text-muted-foreground">Agua simple y otras bebidas se registran por separado.</p></div>
-   <div className="text-right"><p className="text-sm font-semibold tabular-nums">{(waterMl/1000).toLocaleString("es-CO",{maximumFractionDigits:2})} / 2,25 L</p><p className="text-[11px] text-muted-foreground">agua simple</p></div>
+   <div className="text-right"><p className="text-sm font-semibold tabular-nums">{(waterMl/1000).toLocaleString("es-CO",{maximumFractionDigits:2})} / {formatWaterGoal(schedule.daily_goal_ml)}</p><p className="text-[11px] text-muted-foreground">agua simple</p></div>
   </div>
-  <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-sky-500 transition-all" style={{width:Math.min(100,Math.max(0,waterMl/2250*100))+"%"}}/></div>
+  <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-sky-500 transition-all" style={{width:Math.min(100,Math.max(0,waterMl/schedule.daily_goal_ml*100))+"%"}}/></div>
   <div className="flex flex-wrap gap-2 text-xs">
    <span className="rounded-full bg-sky-500/10 px-2.5 py-1 text-sky-700 dark:text-sky-300">Agua: {fmt(waterMl)} ml</span>
    <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-amber-800 dark:text-amber-300">Café y otras bebidas: {fmt(otherFluidMl)} ml</span>
@@ -255,11 +259,20 @@ function HydrationCard(){
   <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="text-muted-foreground">Ayer ({yesterdayDate}): {yesterdayEntries.isLoading?"cargando…":yesterdayEntries.isError?"sin conexión al historial":fmt(yesterdayWaterMl)+" ml de agua"}</span>{(entries.isError||yesterdayEntries.isError)&&<Button type="button" size="sm" variant="outline" className="h-7" onClick={()=>{void entries.refetch();void yesterdayEntries.refetch()}}>Reintentar carga</Button>}</div>
   {entries.isError&&<p className="text-xs text-destructive">No se pudo cargar el registro de bebidas. Puedes intentar registrar de todas formas; el error no bloquea el formulario. Detalle: {entries.error instanceof Error?entries.error.message:"error desconocido"}</p>}
   <Dialog open={showHydrationSettings} onOpenChange={setShowHydrationSettings}>
-   <DialogTrigger asChild><Button type="button" variant="outline" size="sm" className="gap-2" onClick={()=>setShowHydrationSettings(true)}>🔔 Configurar avisos</Button></DialogTrigger>
+   <DialogTrigger asChild><Button type="button" variant="outline" size="sm" className="gap-2" onClick={()=>setShowHydrationSettings(true)}>💧 Configurar hidratación</Button></DialogTrigger>
    <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-    <DialogHeader><DialogTitle>Avisos para tomar agua</DialogTitle></DialogHeader>
+    <DialogHeader><DialogTitle>Configuración de hidratación</DialogTitle></DialogHeader>
     <div className="space-y-4">
-     <p className="text-xs text-muted-foreground">Configura cuándo quieres recibir recordatorios. No se crea un hábito duplicado.</p>
+     <div className="space-y-2 rounded-xl border p-3">
+      <div><p className="text-sm font-medium">Objetivo diario de agua simple</p><p className="text-xs text-muted-foreground">Elige cuánta agua quieres alcanzar cada día. Este objetivo no modifica tus registros.</p></div>
+      <select aria-label="Objetivo diario de agua" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={schedule.daily_goal_ml} onChange={e=>setSchedule(current=>({...current,daily_goal_ml:Number(e.target.value)}))}>
+       {WATER_GOAL_OPTIONS.map(value=><option key={value} value={value}>{formatWaterGoal(value)} · {value.toLocaleString("es-CO")} ml</option>)}
+      </select>
+     </div>
+     <div className="space-y-2">
+      <p className="text-sm font-medium">Recordatorios</p>
+      <p className="text-xs text-muted-foreground">Configura cuándo quieres recibir recordatorios y cuánta agua sugerir en cada aviso.</p>
+     </div>
      <div className="flex items-center justify-between gap-3 rounded-xl border p-3"><div><p className="text-sm font-medium">Activar avisos</p><p className="text-xs text-muted-foreground">Puedes pausarlos cuando quieras.</p></div><Switch checked={schedule.enabled} onCheckedChange={enabled=>setSchedule(current=>({...current,enabled}))}/></div>
      {schedule.enabled&&<div className="grid grid-cols-2 gap-3">
       <label className="space-y-1 text-xs text-muted-foreground">Desde<Input type="time" value={schedule.start_time} onChange={e=>setSchedule(current=>({...current,start_time:e.target.value}))}/></label>
