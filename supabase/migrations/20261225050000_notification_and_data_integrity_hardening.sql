@@ -212,7 +212,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF COALESCE(auth.role(), '') = 'authenticated' THEN
+  IF current_user = 'authenticated' THEN
     IF TG_OP = 'INSERT' THEN
       NEW.reward_xp := 0;
     ELSE
