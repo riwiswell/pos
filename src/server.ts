@@ -1047,7 +1047,6 @@ async function handleStravaSync(request:Request,env:Env){
    const oldest=String(activities[activities.length-1]?.start_date_local||activities[activities.length-1]?.start_date||"");
    if(activities.length<200||(!allYears&&oldest.slice(0,4)<year)){exhausted=true;break;}
   }
-  if(!exhausted)return json({error:"La sincronización encontró más de 5.000 actividades y necesita continuar en otra pasada. Vuelve a pulsar Sincronizar."},503);
   const nextPage=exhausted?1:lastProcessedPage+1;
   const lastSyncedAt=new Date().toISOString();
   const updated=await supabaseFetch(env,"strava_connections?user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",body:JSON.stringify({last_synced_at:lastSyncedAt,sync_page:nextPage})});
