@@ -9,6 +9,10 @@ Ejecutar las migraciones en el proyecto POS original `eutrhjvdyrakrxmjemut`, nun
 
 La primera crea las tablas privadas para OAuth de Strava y otras conexiones. La segunda crea el historial unificado `sport_activities`, conserva los 49 registros históricos importados y permite registrar actividad manual.
 
+
+
+La migración deportiva elimina cualquier correo personal escrito en el SQL. La importación de datos históricos requiere un UUID propietario configurado de forma privada en la sesión SQL mediante `pos.owner_user_id`; nunca sustituyas esto por un correo ni guardes el UUID en el repositorio. En la base original, los 49 registros ya fueron reportados como importados y verificados antes de esta limpieza del código.
+
 ## Secretos del Worker de Cloudflare
 
 Configurar los siguientes secretos en el Worker `pos`:
@@ -17,7 +21,7 @@ Configurar los siguientes secretos en el Worker `pos`:
 - `STRAVA_CLIENT_SECRET`
 - `STRAVA_TOKEN_ENCRYPTION_KEY` — secreto aleatorio, estable y no reutilizable en otro entorno. Cambiarlo impediría descifrar tokens ya almacenados.
 
-El Worker debe conservar las credenciales privadas de Supabase existentes. No poner ningún secreto en el navegador, en Git ni en `wrangler.jsonc`.
+El Worker necesita además `SUPABASE_SECRET_KEY` o `SUPABASE_SERVICE_ROLE_KEY` como secreto privado de Cloudflare. En el Worker actual ambas claves están ausentes, por lo que cron, suscripciones push y las rutas privadas de integración se detienen de forma segura. Añade la clave solo después de ejecutar y revisar la migración de endurecimiento descrita en `docs/PRODUCTION_HARDENING_RUNBOOK.md`. No poner ningún secreto en el navegador, en Git ni en `wrangler.jsonc`.
 
 ## Steam · biblioteca secundaria (opcional)
 
