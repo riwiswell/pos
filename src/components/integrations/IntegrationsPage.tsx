@@ -172,8 +172,8 @@ export function IntegrationsPage() {
     <div className="mx-auto max-w-5xl space-y-5 pb-20">
       <header className="space-y-1">
         <div className="flex items-center gap-2"><Link2 className="h-5 w-5 text-primary" /><h1 className="text-xl font-semibold">Integraciones</h1></div>
-        <p className="text-sm text-muted-foreground">Este es el único lugar para revisar y administrar las conexiones de POS con otras aplicaciones. Cada servicio envía sus datos al módulo donde los utilizas.</p>
-        <p className="text-xs text-muted-foreground">Conecta únicamente las cuentas que quieras compartir. POS solicita permisos de lectura cuando están disponibles y no publica cambios en tus cuentas externas.</p>
+        <p className="text-sm text-muted-foreground">Este es el único lugar para revisar y administrar las conexiones externas. Algunas aplicaciones requieren que autorices tu cuenta; otras consultan información pública. Los datos se muestran en el módulo de POS donde los necesitas.</p>
+        <p className="text-xs text-muted-foreground">POS solo solicita los permisos necesarios para leer los datos que elijas compartir. No publica cambios en tus cuentas externas.</p>
       </header>
 
       {notice && <p role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm">{notice}</p>}
@@ -185,13 +185,13 @@ export function IntegrationsPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-[#66c0f4]"><Gamepad2 className="h-6 w-6" /></span>
-              <div><h3 className="font-semibold">Steam</h3><p className="text-xs text-muted-foreground">Steam Web API · lectura de biblioteca y progreso</p></div>
+              <div><h3 className="font-semibold">Steam</h3><p className="text-xs text-muted-foreground">Steam Web API · consulta de biblioteca y progreso</p></div>
             </div>
-            {steamLoading ? statusPill("Comprobando…") : steam ? statusPill("Conexión disponible", "good") : statusPill("No se pudo comprobar", "warning")}
+            {steamLoading ? statusPill("Comprobando…") : steam ? statusPill("Fuente disponible", "good") : statusPill("No se pudo comprobar", "warning")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Trae los juegos de tu perfil, las horas registradas, la última actividad y los logros que Steam permite consultar.</p></div>
-            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Ocio → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS.</p></div>
+            <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta los juegos de tu perfil, las horas registradas, la última actividad y los logros que Steam permite mostrar.</p></div>
+            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Ocio → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS. No necesitas compartir tu contraseña: el perfil y los detalles de juegos deben estar visibles para poder consultarlos.</p></div>
           </div>
           {steam && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Juegos recibidos</p><p className="text-lg font-semibold tabular-nums">{Number(steam.game_count || steam.games?.length || 0).toLocaleString("es-CO")}</p></div>
@@ -206,7 +206,7 @@ export function IntegrationsPage() {
             <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm">Ver perfil de Steam <ExternalLink className="h-3.5 w-3.5" /></a>
             <a href="/ocio" className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm">Abrir Ocio <ExternalLink className="h-3.5 w-3.5" /></a>
           </div>
-          <p className="text-xs text-muted-foreground">No tienes que escribir tu contraseña de Steam en POS. La biblioteca debe tener visibles los detalles de juegos para que podamos leerla.</p>
+          <p className="text-xs text-muted-foreground">No escribas ni compartas tu contraseña de Steam en POS. Para consultar tu biblioteca, Steam debe permitir que se vean los detalles de tus juegos.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
@@ -215,7 +215,7 @@ export function IntegrationsPage() {
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-500"><Activity className="h-6 w-6" /></span>
               <div><h3 className="font-semibold">Chess.com</h3><p className="text-xs text-muted-foreground">API pública de perfiles y partidas</p></div>
             </div>
-            {statusPill("Consulta automática", "good")}
+            {statusPill("Fuente pública", "good")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta el perfil público de ajedrez, las clasificaciones por modalidad, las estadísticas y las partidas recientes.</p></div>
@@ -274,7 +274,7 @@ export function IntegrationsPage() {
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">adidas Running</h3><p className="text-xs text-muted-foreground">Historial deportivo de adidas / Runtastic</p></div></div>{statusPill("Sin sincronización automática", "warning")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Guarda carreras y otras sesiones deportivas, con distancia, duración, velocidad, frecuencia cardíaca y recorridos GPS cuando están disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, integradas en tu historial de actividades.</p></div></div>
-          <p className="text-sm text-muted-foreground">adidas retiró su API para aplicaciones externas. Todavía puedes exportar tus datos desde tu cuenta, pero POS aún no tiene un importador para esos archivos.</p>
+          <p className="text-sm text-muted-foreground">La sincronización automática mediante una API externa no está habilitada para POS. Puedes exportar tus datos desde adidas Running, pero POS todavía no tiene un importador para esos archivos.</p>
           <a href="https://www.adidas.es/ayuda/adidas-runtastic/exportando-datos-cuenta" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Cómo exportar tus datos de adidas Running <ExternalLink className="h-3 w-3" /></a>
         </article>
       </section>
@@ -299,6 +299,30 @@ export function IntegrationsPage() {
           <p className="text-sm text-muted-foreground">Google sustituyó la antigua API web de Fitbit por Google Health API. POS aún no tiene habilitada esta conexión; cuando esté lista, podrás autorizarla con tu cuenta de Google.</p>
           <a href="https://developers.google.com/health/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Información oficial de Google Health <ExternalLink className="h-3 w-3" /></a>
         </article>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center gap-2"><Cloud className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Fuentes de contenido</h2><p className="text-xs text-muted-foreground">Servicios que ayudan a completar fichas y portadas. No necesitan conectar una cuenta.</p></div></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <article className="glass space-y-2 rounded-2xl p-4">
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Google Books API</h3>{statusPill("Consulta automática", "good")}</div>
+            <p className="text-sm text-muted-foreground">Busca información bibliográfica y portadas sugeridas cuando agregas un libro.</p>
+            <p className="text-xs text-muted-foreground">Los resultados se utilizan en Aprendizaje → Libros. No importa tu historial de lectura ni necesita acceso a tu cuenta de Google.</p>
+            <a href="https://books.google.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Google Books <ExternalLink className="h-3 w-3" /></a>
+          </article>
+          <article className="glass space-y-2 rounded-2xl p-4">
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Wikipedia API</h3>{statusPill("Consulta automática", "good")}</div>
+            <p className="text-sm text-muted-foreground">Ayuda a encontrar imágenes de referencia y portadas para películas y videojuegos cuando agregas una ficha.</p>
+            <p className="text-xs text-muted-foreground">Se utiliza en Ocio y no lee ni modifica información de tus cuentas.</p>
+            <a href="https://www.wikipedia.org/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Wikipedia <ExternalLink className="h-3 w-3" /></a>
+          </article>
+          <article className="glass space-y-2 rounded-2xl p-4">
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Steam Store API</h3>{statusPill("Consulta automática", "good")}</div>
+            <p className="text-sm text-muted-foreground">Busca fichas e imágenes oficiales de videojuegos para completar sus portadas.</p>
+            <p className="text-xs text-muted-foreground">Se utiliza en Ocio → Videojuegos. Es distinta de la conexión de biblioteca Steam: no consulta tus horas ni requiere autorizar una cuenta.</p>
+            <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Steam Store <ExternalLink className="h-3 w-3" /></a>
+          </article>
+        </div>
       </section>
 
       <section className="rounded-2xl border border-border/70 p-4">
