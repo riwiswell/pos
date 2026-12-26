@@ -83,7 +83,7 @@ const BACKUP_TABLES = [
   "relationship_interactions", "work_items", "work_sessions",
   "spiritual_entries", "spiritual_goals",
   "life_events", "gamification_profiles", "gamification_xp_events", "gamification_achievements",
-  "notification_jobs", "ai_runs", "life_links",
+  "notification_jobs", "life_links",
 ];
 
 function ProfilePage() {
