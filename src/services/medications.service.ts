@@ -239,7 +239,7 @@ export const medicationsService = {
       .gte("dose_date", fromDate)
       .lte("dose_date", toDate)
       .in("status", ["taken", "skipped", "unconfirmed"])
-      .or(cycleFilters.join(","))
+      .or([...cycleFilters, "status.eq.unconfirmed"].join(","))
       .order("scheduled_at", { ascending: false })
       .order("id", { ascending: false })
       .range(safePage * safeSize, safePage * safeSize + safeSize - 1);
