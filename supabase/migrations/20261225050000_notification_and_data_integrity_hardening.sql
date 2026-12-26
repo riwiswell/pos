@@ -38,6 +38,48 @@ UPDATE public.notification_jobs
  WHERE status = 'processing'
    AND claimed_at < now() - interval '10 minutes';
 
+-- Cancel orphaned jobs and duplicate live rows before the Worker is enabled.
+UPDATE public.notification_jobs job
+   SET status = 'cancelled',
+       claimed_at = NULL,
+       last_error = COALESCE(last_error, 'Source record no longer exists; job cancelled during hardening.')
+ WHERE job.status IN ('pending', 'processing')
+   AND (
+     (job.source_type = 'alarm' AND NOT EXISTS (
+       SELECT 1 FROM public.alarms a WHERE a.id = job.source_id AND a.user_id = job.user_id
+     ))
+     OR (job.source_type = 'relationship' AND NOT EXISTS (
+       SELECT 1 FROM public.relationships r WHERE r.id = job.source_id AND r.user_id = job.user_id
+     ))
+     OR (job.source_type = 'medical_appointment' AND NOT EXISTS (
+       SELECT 1 FROM public.medical_appointments a WHERE a.id = job.source_id AND a.user_id = job.user_id
+     ))
+     OR (job.source_type = 'medication_dose' AND NOT EXISTS (
+       SELECT 1 FROM public.medication_doses d WHERE d.id = job.source_id AND d.user_id = job.user_id
+     ))
+     OR (job.source_type = 'work_session' AND NOT EXISTS (
+       SELECT 1 FROM public.work_sessions w WHERE w.id = job.source_id AND w.user_id = job.user_id
+     ))
+   );
+
+WITH ranked_live_jobs AS (
+  SELECT id,
+         row_number() OVER (
+           PARTITION BY user_id, source_type, source_id, fire_at
+           ORDER BY created_at, id
+         ) AS duplicate_number
+    FROM public.notification_jobs
+   WHERE status IN ('pending', 'processing')
+     AND source_id IS NOT NULL
+)
+UPDATE public.notification_jobs job
+   SET status = 'cancelled',
+       claimed_at = NULL,
+       last_error = COALESCE(last_error, 'Duplicate live reminder; older job retained.')
+  FROM ranked_live_jobs duplicate
+ WHERE duplicate.id = job.id
+   AND duplicate.duplicate_number > 1;
+
 CREATE INDEX IF NOT EXISTS notification_jobs_claim_idx
   ON public.notification_jobs(status, fire_at, claimed_at);
 
