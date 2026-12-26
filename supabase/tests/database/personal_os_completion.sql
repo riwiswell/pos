@@ -1,6 +1,6 @@
 begin;
 
-select plan(105);
+select plan(106);
 
 select has_table('public','relationships','relationships exists');
 select has_column('public','relationships','contact_frequency_days','relationship frequency exists');
@@ -352,6 +352,23 @@ select is((
           ) = c.conkey
      )
 ), 0, 'every public foreign key has a matching leading-column btree index');
+
+select ok((
+  SELECT EXISTS (
+    SELECT 1
+      FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name = 'habit_categories'
+       AND column_name = 'layout_columns'
+       AND data_type = 'smallint'
+  )
+  AND EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'public.habit_categories'::regclass
+       AND conname = 'habit_categories_layout_columns_check'
+       AND pg_get_constraintdef(oid) LIKE '%3%'
+  )
+), 'habit categories support the tracked one/two/three-column layout');
 
 select ok(has_function_privilege('authenticated','public.claim_personal_os_ai_run(text)','EXECUTE'),
   'authenticated users can reserve an AI run through the quota function');
