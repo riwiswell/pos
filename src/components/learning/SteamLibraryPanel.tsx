@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Gamepad2 } from "lucide-react";
+import { ExternalLink, Gamepad2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 export type SteamGame = {
