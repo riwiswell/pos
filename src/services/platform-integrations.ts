@@ -8,6 +8,7 @@ type Env = {
   STRAVA_CLIENT_ID?: string;
   STRAVA_CLIENT_SECRET?: string;
   STRAVA_TOKEN_ENCRYPTION_KEY?: string;
+  STEAM_SECONDARY_OWNER_EMAIL?: string;
 };
 type PosUser = { id: string; email?: string };
 type SteamConnection = { user_id: string; steam_id: string; persona_name: string | null; profile_url: string; connected_at?: string };
@@ -19,7 +20,6 @@ type StravaConnection = {
 
 const STEAM_COMMUNITY_LOGIN = "https://steamcommunity.com/openid/login";
 const STEAM_SECONDARY_PROFILE_ID = "76561198869346814";
-const STEAM_SECONDARY_OWNER_EMAIL = "riwiswell@gmail.com";
 const STRAVA_READ_SCOPES = "activity:read_all";
 
 const STRAVA_RIDE_TYPES = new Set(["ride", "mountainbikeride", "gravelride", "ebikeride", "emountainbikeride", "virtualride", "velomobile", "handcycle", "cyclocross"]);
@@ -241,7 +241,8 @@ async function disconnectSteam(request: Request, env: Env) {
 async function steamAccountForRequest(request: Request, env: Env, user: PosUser) {
   const source = new URL(request.url).searchParams.get("source") || "primary";
   if (source === "brother") {
-    if (String(user.email || "").trim().toLowerCase() !== STEAM_SECONDARY_OWNER_EMAIL) return null;
+    const ownerEmail = String(env.STEAM_SECONDARY_OWNER_EMAIL || "").trim().toLowerCase();
+    if (!ownerEmail || String(user.email || "").trim().toLowerCase() !== ownerEmail) return null;
     return { steamId: STEAM_SECONDARY_PROFILE_ID, accountLabel: "mcdowell_kurumi" };
   }
   if (source !== "primary") return null;
