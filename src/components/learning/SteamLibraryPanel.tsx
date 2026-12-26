@@ -60,6 +60,15 @@ export type SteamAchievementState = {
   error?: string;
 };
 
+class SteamApiError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = "SteamApiError";
+    this.code = code;
+  }
+}
+
 export async function requestSteamApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session?.access_token) {
@@ -77,7 +86,7 @@ export async function requestSteamApi<T>(path: string, init: RequestInit = {}): 
   let payload: any = {};
   try { payload = await response.json(); } catch { /* handled below */ }
   if (!response.ok) {
-    throw new Error(typeof payload.error === "string" ? payload.error : "Steam no pudo entregar los datos de tu cuenta.");
+    throw new SteamApiError(typeof payload.error === "string" ? payload.error : "Steam no pudo entregar los datos de tu cuenta.", typeof payload.code === "string" ? payload.code : undefined);
   }
   return payload as T;
 }
@@ -92,11 +101,13 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
   const [totalMinutes, setTotalMinutes] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState("");
   const [fetchedAt, setFetchedAt] = useState("");
 
   const syncLibrary = useCallback(async () => {
     setLoading(true);
     setError("");
+    setErrorCode("");
     try {
       const result = await requestSteamApi<SteamLibraryResponse>("/api/steam/library");
       const library = Array.isArray(result.games) ? result.games : [];
@@ -107,6 +118,7 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
       onLibraryLoaded?.(library);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo consultar tu biblioteca de Steam.");
+      setErrorCode(cause instanceof SteamApiError ? cause.code || "" : "");
     } finally {
       setLoading(false);
     }
@@ -141,8 +153,17 @@ export function SteamLibraryPanel({ onLibraryLoaded }: { onLibraryLoaded?: (game
         <div className="rounded-xl border border-rose-300/30 bg-rose-950/40 p-3 text-sm text-rose-100">
           <p className="font-medium">No se pudo importar tu biblioteca.</p>
           <p className="mt-1">{error}</p>
-          <p className="mt-2 text-xs text-rose-100/80">Steam debe permitir que tu perfil y los detalles de juegos sean visibles públicamente.</p>
-          <a className="mt-2 inline-flex items-center gap-1 underline underline-offset-2" href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noreferrer">Revisar privacidad de Steam <ExternalLink className="h-3 w-3" /></a>
+          {errorCode === "steam_api_key_invalid" ? (
+            <>
+              <p className="mt-2 text-xs text-rose-100/80">La clave Web API guardada en Cloudflare fue rechazada. Registra una clave nueva o activa y reemplaza el secreto STEAM_API_KEY del Worker pos. No compartas esa clave en el chat ni la guardes en el código.</p>
+              <a className="mt-2 inline-flex items-center gap-1 underline underline-offset-2" href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">Administrar clave API de Steam <ExternalLink className="h-3 w-3" /></a>
+            </>
+          ) : errorCode === "steam_profile_private" ? (
+            <>
+              <p className="mt-2 text-xs text-rose-100/80">Steam debe permitir que tu perfil y los detalles de juegos sean visibles públicamente.</p>
+              <a className="mt-2 inline-flex items-center gap-1 underline underline-offset-2" href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noreferrer">Revisar privacidad de Steam <ExternalLink className="h-3 w-3" /></a>
+            </>
+          ) : null}
         </div>
       )}
 
