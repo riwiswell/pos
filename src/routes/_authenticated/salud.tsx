@@ -151,9 +151,11 @@ function HydrationCard(){
   const normalizedSchedule={...schedule,start_time:startTime,end_time:endTime};
   setSchedule(normalizedSchedule);
   setSavingSchedule(true);
+  let profileSaved=false;
   try{
    const preferences={...(profile.notification_preferences||{}),hydration:normalizedSchedule};
    await profileMutations.save.mutateAsync({notification_preferences:preferences});
+   profileSaved=true;
    const{data:{session}}=await supabase.auth.getSession();
    if(!session)throw new Error("Inicia sesión de nuevo para sincronizar los avisos.");
    const response=await fetch("/api/hydration-preferences",{
@@ -161,10 +163,13 @@ function HydrationCard(){
    });
    const result=await response.json() as {error?:string;scheduled?:number;pushRequired?:boolean;enabled?:boolean};
    if(!response.ok)throw new Error(result.error||"No se pudieron sincronizar los avisos.");
-   if(!normalizedSchedule.enabled)toast.success("Recordatorios de hidratación desactivados.");
-   else if(result.pushRequired)toast.info("Avisos locales activos mientras POS esté abierto. Activa las notificaciones push para recibirlos con POS cerrado.");
-   else toast.success("Recordatorios en segundo plano programados.");
-  }catch(error){toast.error(error instanceof Error?error.message:"No se pudieron guardar los recordatorios.");}
+   if(!normalizedSchedule.enabled)toast.success("Objetivo diario guardado. Los recordatorios están desactivados.");
+   else if(result.pushRequired)toast.info("Objetivo diario guardado. Avisos locales activos mientras POS esté abierto; activa las notificaciones push para recibirlos con POS cerrado.");
+   else toast.success("Objetivo diario y recordatorios guardados.");
+  }catch(error){
+   const message=error instanceof Error?error.message:"No se pudo completar la configuración.";
+   toast.error(profileSaved?"El objetivo diario quedó guardado, pero no se pudieron actualizar los avisos: "+message:message);
+  }
   finally{setSavingSchedule(false);}
  };
  const activatePush=async()=>{
@@ -281,7 +286,7 @@ function HydrationCard(){
       <label className="space-y-1 text-xs text-muted-foreground">Cantidad<select className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground" value={schedule.amount_ml} onChange={e=>setSchedule(current=>({...current,amount_ml:Number(e.target.value)}))}>{!reminderWaterOptions.some(option=>option.amount_ml===schedule.amount_ml)&&<option value={schedule.amount_ml}>{schedule.amount_ml} ml · valor guardado</option>}{reminderWaterOptions.map(({glasses,amount_ml})=><option key={glasses} value={amount_ml}>{formatGlasses(glasses)}</option>)}</select></label>
      </div>}
      <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" disabled={savingSchedule||profileQuery.isLoading} onClick={()=>void saveSchedule()}>{savingSchedule?"Guardando…":"Guardar avisos"}</Button>
+      <Button size="sm" disabled={savingSchedule||profileQuery.isLoading} onClick={()=>void saveSchedule()}>{savingSchedule?"Guardando…":"Guardar configuración"}</Button>
       <Button size="sm" variant="outline" disabled={pushBusy} onClick={()=>void activatePush()}>{pushBusy?"Activando…":"Activar avisos en segundo plano"}</Button>
       <Link to="/perfil" search={(prev:Record<string,unknown>)=>prev} className="text-xs text-primary hover:underline">Configuración completa</Link>
      </div>
