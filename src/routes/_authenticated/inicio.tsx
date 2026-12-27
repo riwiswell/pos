@@ -618,7 +618,8 @@ function CurrentGameCard() {
     queryKey: ["steam", "library", user?.id],
     queryFn: () => requestSteamApi<SteamLibraryResponse>("/api/steam/library"),
     enabled: Boolean(user?.id),
-    staleTime: 120_000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
     retry: false,
   });
   const activeGames = (query.data ?? []).filter(
