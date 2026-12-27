@@ -363,8 +363,8 @@ export function IntegrationsPage() {
       const result = await api("/api/strava/connect", "POST");
       if (typeof result.authorizationUrl !== "string") throw new Error("No se pudo iniciar la autorización.");
       window.location.assign(result.authorizationUrl);
-    } catch {
-      setError("La conexión con Strava aún no está disponible. Inténtalo de nuevo más tarde.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo iniciar la conexión de Strava.");
       setBusy(false);
     }
   };
@@ -375,6 +375,7 @@ export function IntegrationsPage() {
       const result = await api("/api/strava/sync", "POST", { year: "all", force: true });
       setStrava((current) => current ? { ...current, connected: true, statusError: false, summary: result.summary, nextPage: result.nextPage, lastSyncedAt: result.summary?.lastSyncedAt || new Date().toISOString() } : current);
       setNotice((result.imported ?? 0) + " actividades procesadas y actualizadas en Deportes." + (result.continuationRequired ? " Puedes continuar para importar el siguiente grupo de actividades." : " El historial disponible quedó sincronizado."));
+      await loadProviderStatuses();
     } catch {
       setError("No se pudo importar el historial de Strava. Inténtalo de nuevo.");
     } finally { setBusy(false); }
@@ -385,6 +386,7 @@ export function IntegrationsPage() {
     try {
       await api("/api/strava/disconnect", "DELETE");
       setStrava((current) => current ? { ...current, connected: false, athleteName: null, lastSyncedAt: null } : current);
+      await loadProviderStatuses();
       setNotice("Strava se desconectó. Las actividades que ya se importaron se conservaron en Deportes.");
     } catch {
       setError("No se pudo desconectar Strava. Inténtalo de nuevo.");
@@ -495,7 +497,7 @@ export function IntegrationsPage() {
             {strava?.connected ? <>
               <Button size="sm" onClick={() => void syncStrava()} disabled={busy}><RefreshCw className={"mr-1.5 h-4 w-4 " + (busy ? "animate-spin" : "")} />{busy ? "Sincronizando…" : strava.nextPage && strava.nextPage > 1 ? "Continuar historial" : "Sincronizar actividades"}</Button>
               <Button size="sm" variant="outline" onClick={() => { if (window.confirm("¿Desconectar Strava? Las actividades ya importadas permanecerán en Deportes.")) void disconnectStrava(); }} disabled={busy}>Desconectar</Button>
-            </> : strava?.configured && !strava?.needsMigration && !strava?.statusError ? <Button size="sm" onClick={() => void connectStrava()} disabled={busy || loading}><ExternalLink className="mr-1.5 h-4 w-4" />Conectar Strava</Button> : <span className="text-xs text-muted-foreground">{strava?.statusError ? "Estado pendiente de revisión" : "Conexión todavía no habilitada"}</span>}
+            </> : strava?.configured && !strava?.needsMigration && !strava?.statusError ? <Button size="sm" onClick={() => void connectStrava()} disabled={busy || loading}><ExternalLink className="mr-1.5 h-4 w-4" />Conectar Strava</Button> : <span className="text-xs text-muted-foreground">{strava?.statusError ? "No se pudo verificar el estado." : "Faltan las credenciales de la aplicación Strava en el servidor."}</span>}
             <Button size="sm" variant="outline" onClick={() => void loadStatus()} disabled={loading || busy}><RefreshCw className="mr-1.5 h-4 w-4" />{loading ? "Comprobando…" : "Actualizar estado"}</Button>
           </div>
           <p className="text-xs text-muted-foreground">Cuando esté conectado, puedes importar tus actividades. Al desconectarlo, el historial ya importado se conserva en Deportes.</p>
@@ -504,20 +506,22 @@ export function IntegrationsPage() {
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-500/10 text-slate-500"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Garmin Connect</h3><p className="text-xs text-muted-foreground">Actividad y métricas del reloj</p></div></div>{statusPill(statusText(providerStatus.garmin), providerStatus.garmin ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Comparte actividades deportivas y, según el dispositivo y los permisos, métricas como pasos, frecuencia cardíaca, sueño y calorías.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">Los entrenamientos se mostrarían en Deportes y las métricas de bienestar en Salud.</p></div></div>
-          <p className="text-sm text-muted-foreground">Garmin Connect puede compartir datos seleccionados —como pasos, distancia, frecuencia cardíaca y sueño— con Health Connect en Android 14 o superior. Es una transferencia en un solo sentido. Para consultar más detalles de actividades también existe su API para desarrolladores; POS aún no está conectado por ninguna de estas vías.</p>
-          <a href="https://developer.garmin.com/gc-developer-program/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Conocer el programa de Garmin <ExternalLink className="h-3 w-3" /></a>
+          <p className="text-sm text-muted-foreground">Garmin se detecta cuando Garmin Connect comparte sesiones deportivas con Health Connect y POS recibe al menos un registro de esa fuente. En Garmin Connect, habilita Health Connect desde sus ajustes de aplicaciones conectadas y luego autoriza la lectura en Personal OS para Android.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-rose-500/10 text-rose-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Nike Run Club</h3><p className="text-xs text-muted-foreground">Registro de carreras y recorridos</p></div></div>{statusPill(statusText(providerStatus.nike), providerStatus.nike ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Registra tus carreras, distancia, duración, ritmo y recorridos GPS desde la aplicación de Nike.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, junto a las actividades de otras plataformas.</p></div></div>
-          <p className="text-sm text-muted-foreground">En Android, Nike Run Club indica que puede sincronizar entrenamientos y frecuencia cardíaca con Google Fit. Google Fit, a su vez, puede compartir datos compatibles con Health Connect. POS aún no importa estas sesiones; la idea es recibirlas mediante la conexión común cuando esté habilitada. No necesitas compartir tu contraseña de Nike.</p>
+          <p className="text-sm text-muted-foreground">Nike Run Club se conecta a POS a través de Strava. En Nike Run Club abre Perfil → Configuración → Socios → Strava y autoriza la vinculación. POS marcará Nike como conectado cuando reciba una actividad identificada como procedente de Nike; la conexión solo envía actividades nuevas después de vincular las cuentas.</p>
+          <a href="https://support.strava.com/es/articles/15401850-nike-y-strava" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Ver cómo conectar Nike con Strava <ExternalLink className="h-3 w-3" /></a>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">adidas Running</h3><p className="text-xs text-muted-foreground">Historial deportivo de adidas / Runtastic</p></div></div>{statusPill(statusText(providerStatus.adidas), providerStatus.adidas ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Guarda carreras y otras sesiones deportivas, con distancia, duración, velocidad, frecuencia cardíaca y recorridos GPS cuando están disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, integradas en tu historial de actividades.</p></div></div>
-          <p className="text-sm text-muted-foreground">POS todavía no importa automáticamente tus entrenamientos de adidas Running. Puedes exportar el historial desde tu cuenta; la importación de esos archivos aún no está disponible.</p>
+          <p className="text-sm text-muted-foreground">adidas Running no ofrece una conexión OAuth directa disponible para POS. Exporta tus actividades en GPX o TCX y súbelas aquí; POS las agregará a Deportes sin duplicarlas.</p>
+          <input ref={adidasFileInput} type="file" accept=".gpx,.tcx,application/gpx+xml,application/vnd.garmin.tcx+xml,application/xml,text/xml" className="sr-only" onChange={event => void importAdidasExport(event.target.files?.[0])} />
+          <Button size="sm" variant="outline" onClick={() => adidasFileInput.current?.click()} disabled={adidasBusy}><ExternalLink className="mr-1.5 h-4 w-4" />{adidasBusy ? "Importando actividades…" : "Importar archivo GPX o TCX"}</Button>
           <a href="https://www.adidas.es/ayuda/adidas-runtastic/exportando-datos-cuenta" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Cómo exportar tus datos de adidas Running <ExternalLink className="h-3 w-3" /></a>
         </article>
       </section>
@@ -527,19 +531,24 @@ export function IntegrationsPage() {
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10 text-primary"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Samsung Health / Galaxy Watch</h3><p className="text-xs text-muted-foreground">Datos de salud registrados por el teléfono y el reloj</p></div></div>{statusPill(statusText(providerStatus.samsungHealth), providerStatus.samsungHealth ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Reúne los registros que Samsung Health recibe de tu Galaxy Watch, como pasos, entrenamientos, sueño y frecuencia cardíaca, según lo que elijas compartir.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">Los entrenamientos en Deportes y las demás métricas compatibles en Salud.</p></div></div>
-          <p className="text-sm text-muted-foreground">Samsung Health puede compartir con Health Connect registros compatibles del Galaxy Watch, como pasos, sesiones de ejercicio, frecuencia cardíaca y sueño. POS está preparando una única conexión a Health Connect para recibir esos datos junto con los de otras aplicaciones compatibles. No necesitas cambiar nada por ahora.</p>
+          <p className="text-sm text-muted-foreground">Samsung Health comparte algunos datos con Health Connect. Activa el permiso de ejercicio en Samsung Health → Ajustes → Health Connect y después pulsa Conectar en el apartado Health Connect de abajo. Samsung solo aparecerá como conectado cuando POS detecte registros procedentes de Samsung Health.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600"><Smartphone className="h-6 w-6" /></span><div><h3 className="font-semibold">Health Connect (Android)</h3><p className="text-xs text-muted-foreground">Centro común de datos de salud del teléfono</p></div></div>{statusPill(statusText(providerStatus.healthConnect), providerStatus.healthConnect ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Reúne información que otras aplicaciones compatibles guardan en Android: pasos, ejercicios, sueño, nutrición, medidas corporales y signos vitales.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Salud y Deportes, según el tipo de registro que cada aplicación comparta.</p></div></div>
-          <p className="text-sm text-muted-foreground">Health Connect funciona como un punto común: reúne datos de las aplicaciones que los comparten. Samsung Health puede enviar registros del Galaxy Watch; Garmin Connect puede compartir datos compatibles en Android 14 o superior; y Google Fit también puede sincronizar datos con este centro. No todas las marcas o aplicaciones comparten la misma información. POS prepara una sola conexión para leer los registros que autorices.</p>
+          <p className="text-sm text-muted-foreground">Health Connect es el punto común de Android. Personal OS solicita permiso de solo lectura para entrenamientos; importa fecha, disciplina, nombre y duración, y detecta si los registros vienen de Samsung Health o Garmin Connect. Los demás tipos de datos no se importan todavía.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={() => void syncNativeHealthConnect(true)} disabled={healthConnectBusy}><Smartphone className={"mr-1.5 h-4 w-4 " + (healthConnectBusy ? "animate-pulse" : "")}/>{healthConnectBusy ? "Conectando…" : providerStatus.healthConnect ? "Actualizar Health Connect" : "Conectar Health Connect"}</Button>
+            <Button size="sm" variant="outline" onClick={() => void syncNativeHealthConnect(false)} disabled={healthConnectBusy}>Comprobar conexión</Button>
+          </div>
+          {!((window as any).PersonalOSNative)&&<p className="text-xs text-muted-foreground">Para autorizar esta conexión, abre POS desde la aplicación Personal OS en tu teléfono Android. El navegador del computador no puede solicitar permisos de Health Connect.</p>}
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill(statusText(providerStatus.googleHealth), providerStatus.googleHealth ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Permite compartir registros compatibles de dispositivos Fitbit y Google Pixel Watch, como actividad, pasos, sueño y otras métricas disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Salud y Deportes, sin mezclar los datos de tus distintas fuentes.</p></div></div>
-          <p className="text-sm text-muted-foreground">Esta conexión todavía no está habilitada en POS. Cuando esté disponible, podrás autorizar qué datos de Fitbit o Pixel Watch quieres compartir.</p>
+          <p className="text-sm text-muted-foreground">Google Health requiere un proyecto Google Cloud, un cliente OAuth y que la cuenta personal esté vinculada a la aplicación Google Health. POS todavía no tiene configurado su cliente OAuth; por eso permanece como No conectado y no intenta leer tus datos.</p>
           <a href="https://developers.google.com/health/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Información oficial de Google Health <ExternalLink className="h-3 w-3" /></a>
         </article>
       </section>
