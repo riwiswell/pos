@@ -195,6 +195,7 @@ export function IntegrationsPage() {
   });
   const [healthConnectBusy,setHealthConnectBusy]=useState(false);
   const [adidasBusy,setAdidasBusy]=useState(false);
+  const [googleHealthBusy,setGoogleHealthBusy]=useState(false);
   const adidasFileInput=useRef<HTMLInputElement>(null);
 
   const api = useCallback(async (path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: Record<string, unknown>) => {
@@ -345,15 +346,54 @@ export function IntegrationsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const result = params.get("strava");
-    if (result === "connected") setNotice("Strava quedó conectado. Ya puedes importar tus actividades.");
-    else if (result === "denied") setError("No concediste el permiso para leer tus actividades de Strava.");
-    else if (result === "error") setError("No se pudo completar la conexión con Strava. Vuelve a intentarlo.");
-    if (result) {
+    const stravaResult = params.get("strava");
+    const googleResult = params.get("googlehealth");
+    if (stravaResult === "connected") setNotice("Strava quedó conectado. Ya puedes importar tus actividades.");
+    else if (stravaResult === "denied") setError("No concediste el permiso para leer tus actividades de Strava.");
+    else if (stravaResult === "error") setError("No se pudo completar la conexión de Strava. Vuelve a intentarlo.");
+    if (googleResult === "connected") setNotice("Google Health quedó conectado. Ya puedes importar tus entrenamientos.");
+    else if (googleResult === "not_linked") setError("Google autorizó el acceso, pero tu cuenta todavía no está vinculada a Google Health. Abre la app Google Health, inicia sesión con tu cuenta personal y crea o migra tu perfil.");
+    else if (googleResult === "denied") setError("No concediste el permiso de lectura a Google Health.");
+    else if (googleResult === "error") setError("No se pudo completar la conexión de Google Health. Comprueba las credenciales y vuelve a intentarlo.");
+    if (stravaResult || googleResult) {
       params.delete("strava");
+      params.delete("googlehealth");
       window.history.replaceState({}, "", window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash);
+      void loadProviderStatuses();
     }
-  }, []);
+  }, [loadProviderStatuses]);
+
+  const connectGoogleHealth = async () => {
+    setGoogleHealthBusy(true);setError("");setNotice("");
+    try {
+      const result=await api("/api/google-health/connect","POST");
+      if(typeof result.authorizationUrl!=="string")throw new Error("No se pudo iniciar la autorización de Google Health.");
+      window.location.assign(result.authorizationUrl);
+    } catch(cause) {
+      setError(cause instanceof Error?cause.message:"No se pudo iniciar la conexión de Google Health.");
+      setGoogleHealthBusy(false);
+    }
+  };
+  const syncGoogleHealth = async () => {
+    setGoogleHealthBusy(true);setError("");setNotice("");
+    try {
+      const result=await api("/api/google-health/sync","POST");
+      await loadProviderStatuses();
+      setNotice("Google Health: "+Number(result.imported||0).toLocaleString("es-CO")+" entrenamientos importados o actualizados en Deportes.");
+    } catch(cause) {
+      setError(cause instanceof Error?cause.message:"No se pudo sincronizar Google Health.");
+    } finally {setGoogleHealthBusy(false);}
+  };
+  const disconnectGoogleHealth = async () => {
+    setGoogleHealthBusy(true);setError("");setNotice("");
+    try {
+      await api("/api/google-health/disconnect","DELETE");
+      await loadProviderStatuses();
+      setNotice("Google Health se desconectó. Los entrenamientos ya importados se conservaron en Deportes.");
+    } catch(cause) {
+      setError(cause instanceof Error?cause.message:"No se pudo desconectar Google Health.");
+    } finally {setGoogleHealthBusy(false);}
+  };
 
   const connectStrava = async () => {
     setBusy(true); setError("");
@@ -546,8 +586,14 @@ export function IntegrationsPage() {
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill(statusText(providerStatus.googleHealth), providerStatus.googleHealth ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Permite compartir registros compatibles de dispositivos Fitbit y Google Pixel Watch, como actividad, pasos, sueño y otras métricas disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Salud y Deportes, sin mezclar los datos de tus distintas fuentes.</p></div></div>
-          <p className="text-sm text-muted-foreground">Google Health requiere un proyecto Google Cloud, un cliente OAuth y que la cuenta personal esté vinculada a la aplicación Google Health. POS todavía no tiene configurado su cliente OAuth; por eso permanece como No conectado y no intenta leer tus datos.</p>
-          <a href="https://developers.google.com/health/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Información oficial de Google Health <ExternalLink className="h-3 w-3" /></a>
+          <p className="text-sm text-muted-foreground">Google Health usa OAuth de solo lectura para importar entrenamientos de Fitbit y Pixel Watch. Antes de conectar, vincula tu cuenta personal en la aplicación Google Health. POS verifica el vínculo con Google antes de cambiar el estado a Conectado y conserva el historial al desconectar.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {providerStatus.googleHealth
+              ? <><Button size="sm" onClick={() => void syncGoogleHealth()} disabled={googleHealthBusy}>{googleHealthBusy?"Sincronizando…":"Sincronizar entrenamientos"}</Button><Button size="sm" variant="outline" onClick={() => void disconnectGoogleHealth()} disabled={googleHealthBusy}>Desconectar</Button></>
+              : <Button size="sm" onClick={() => void connectGoogleHealth()} disabled={googleHealthBusy}>{googleHealthBusy?"Abriendo Google…":"Conectar Google Health"}</Button>}
+          </div>
+          <p className="text-xs text-muted-foreground">Requiere un proyecto Google Cloud con Google Health API habilitada, OAuth Client ID/Secret y URI de redirección autorizada. El consentimiento debe estar como External y tu cuenta personal agregada a Test users mientras la app esté en pruebas.</p>
+          <a href="https://developers.google.com/health/setup" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Configurar Google Health y OAuth <ExternalLink className="h-3 w-3" /></a>
         </article>
       </section>
 
