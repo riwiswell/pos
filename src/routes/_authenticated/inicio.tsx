@@ -511,7 +511,7 @@ function HomeLearningPoster({ item, kind, posterUrl }: { item:any; kind:"book"|"
     return ()=>{active=false;};
   },[path,item?.id,item?.title,item?.author,kind]);
 
-  const steamManagedCover=Boolean(path&&/steamstatic\\.com/i.test(path));
+  const steamManagedCover=Boolean(path&&path.toLowerCase().includes("steamstatic.com"));
   const useSteamPoster=kind==="game"&&Boolean(posterUrl)&&(!path||steamManagedCover);
   const src=useSteamPoster?posterUrl:storedUrl||suggestedUrl;
   useEffect(()=>setImageFailed(false),[src]);
