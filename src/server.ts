@@ -1101,7 +1101,7 @@ async async function handleIntegrationStatus(request:Request,env:Env){
   fetch("https://api.chess.com/pub/player/ricardowiswell",{headers:{Accept:"application/json","User-Agent":"POS-Personal-OS/1.0 (contact: riwiswell@gmail.com)"},signal:AbortSignal.timeout(8000)}).catch(()=>null)
  ]);
  const health=healthRows[0]||null;
- const healthFresh=Boolean(health?.last_seen_at&&Date.now()-Date.parse(String(health.last_seen_at))<30*24*60*60*1000);
+ const healthFresh=Boolean(health?.last_seen_at&&Number.isFinite(Date.parse(String(health.last_seen_at)))&&Date.now()-Date.parse(String(health.last_seen_at))<30*24*60*60*1000);
  const healthActive=Boolean(health?.permission_granted&&healthFresh);
  const packages=new Set(Array.isArray(health?.source_packages)?health.source_packages.map((x:any)=>String(x).toLowerCase()):[]);
  const providers=new Set(providerRows.map((row:any)=>String(row.source_provider||"").toLowerCase()).filter(Boolean));
