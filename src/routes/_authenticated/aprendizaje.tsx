@@ -854,7 +854,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     }finally{setUploading(false);element.value="";}
   };
   return <article ref={cardRef} className="glass flex min-w-0 items-start gap-4 overflow-hidden rounded-2xl p-3 sm:p-4">
-    <div className="relative h-[180px] w-[120px] shrink-0">
+    <div className="relative h-[210px] w-[140px] shrink-0">
       <div className="h-full w-full overflow-hidden rounded-xl border bg-muted shadow-sm">
         {cardCoverUrl?<CoverLightbox src={cardCoverUrl} fallbackSrc={fallbackCoverUrl} fallbackSrcs={steamPosterFallbacks} alt={"Portada de "+item.title} title={item.title} triggerClassName="block h-full w-full max-h-full max-w-full cursor-zoom-in" imageClassName="block h-full w-full max-h-full max-w-full object-cover"/>:
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-stone-800 via-slate-800 to-slate-950 p-2 text-center text-white">
@@ -1016,7 +1016,8 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     queryKey:["steam","library",user?.id],
     queryFn:()=>requestSteamApi<SteamLibraryResponse>("/api/steam/library"),
     enabled:isGames&&!providedSteamGames&&Boolean(user?.id),
-    staleTime:120_000,
+    staleTime:30_000,
+    refetchOnWindowFocus:true,
     retry:false,
   });
   const steamGames=providedSteamGames??steamLibraryQuery.data?.games??[];
