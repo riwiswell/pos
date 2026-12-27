@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -48,6 +48,132 @@ function statusPill(label: string, tone: "good" | "muted" | "warning" = "muted")
       ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
       : "bg-muted text-muted-foreground";
   return <span className={"rounded-full px-2.5 py-1 text-xs font-medium " + styles}>{label}</span>;
+}
+
+type ProviderStatuses = {
+  chess: boolean;
+  strava: boolean;
+  healthConnect: boolean;
+  samsungHealth: boolean;
+  garmin: boolean;
+  nike: boolean;
+  adidas: boolean;
+  googleHealth: boolean;
+  sourcePackages?: string[];
+};
+
+function callPersonalOSNative(method: "getStatus" | "connect" | "readActivities", ...args: unknown[]) {
+  return new Promise<Record<string, any>>((resolve, reject) => {
+    const bridgeWindow = window as any;
+    const native = bridgeWindow.PersonalOSNative;
+    if (!native || typeof native[method] !== "function") {
+      reject(new Error("Esta conexión requiere abrir POS desde la aplicación Android Personal OS."));
+      return;
+    }
+    const callbackId = "pos-hc-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    bridgeWindow.__posNativeCallbacks ??= {};
+    bridgeWindow.__posNativeResolve = (id: string, raw: string) => {
+      const callback = bridgeWindow.__posNativeCallbacks?.[id];
+      if (!callback) return;
+      delete bridgeWindow.__posNativeCallbacks[id];
+      try { callback.resolve(JSON.parse(raw)); }
+      catch { callback.reject(new Error("La respuesta de Health Connect no es válida.")); }
+    };
+    const timeout = window.setTimeout(() => {
+      delete bridgeWindow.__posNativeCallbacks[callbackId];
+      reject(new Error("Health Connect no respondió. Abre de nuevo Personal OS e inténtalo otra vez."));
+    }, 45000);
+    bridgeWindow.__posNativeCallbacks[callbackId] = {
+      resolve: (value: Record<string, any>) => { window.clearTimeout(timeout); resolve(value); },
+      reject: (error: Error) => { window.clearTimeout(timeout); reject(error); },
+    };
+    try { native[method](callbackId, ...args); }
+    catch (error) {
+      window.clearTimeout(timeout);
+      delete bridgeWindow.__posNativeCallbacks[callbackId];
+      reject(error instanceof Error ? error : new Error("No se pudo llamar a Health Connect."));
+    }
+  });
+}
+
+function sportFromLabel(value: string): "football" | "cycling" | "running" | "walking" | "swimming" | "strength" | "other" {
+  const text = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/football|soccer|futbol/.test(text)) return "football";
+  if (/bike|bici|cycling|ride|ciclismo|ciclo/.test(text)) return "cycling";
+  if (/run|carrera|correr/.test(text)) return "running";
+  if (/walk|hike|caminata|senderismo/.test(text)) return "walking";
+  if (/swim|natacion/.test(text)) return "swimming";
+  if (/strength|fitness|gym|fuerza|entrenamiento/.test(text)) return "strength";
+  return "other";
+}
+
+function xmlText(parent: Element, tag: string) {
+  return parent.getElementsByTagNameNS("*", tag)[0]?.textContent?.trim() || "";
+}
+
+async function parseAdidasExport(file: File) {
+  const text = await file.text();
+  const document = new DOMParser().parseFromString(text, "application/xml");
+  if (document.querySelector("parsererror")) throw new Error("El archivo GPX o TCX no contiene XML válido.");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const hash = Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, "0")).join("");
+  const label = file.name.replace(/\.(gpx|tcx)$/i, "").replace(/[_-]+/g, " ");
+  const inferSport = (value: string) => sportFromLabel(value + " " + file.name);
+  const parsed: Array<Record<string, unknown>> = [];
+  const tcxActivities = Array.from(document.getElementsByTagNameNS("*", "Activity"));
+  if (tcxActivities.length) {
+    tcxActivities.forEach((activity, index) => {
+      const sportLabel = activity.getAttribute("Sport") || "";
+      const laps = Array.from(activity.getElementsByTagNameNS("*", "Lap"));
+      const startText = xmlText(activity, "Id") || xmlText(activity, "Time");
+      const start = startText ? new Date(startText) : null;
+      const seconds = laps.reduce((sum, lap) => sum + Number(xmlText(lap, "TotalTimeSeconds") || 0), 0);
+      const meters = laps.reduce((sum, lap) => sum + Number(xmlText(lap, "DistanceMeters") || 0), 0);
+      const calories = laps.reduce((sum, lap) => sum + Number(xmlText(lap, "Calories") || 0), 0);
+      if (!start || !Number.isFinite(start.getTime()) || seconds <= 0) return;
+      parsed.push({
+        id: hash + ":" + index,
+        activity_date: start.toISOString().slice(0, 10),
+        activity_time: start.toTimeString().slice(0, 8),
+        sport_type: inferSport(sportLabel),
+        activity_name: sportLabel || label || "Actividad adidas Running",
+        duration_minutes: Math.max(1, Math.round(seconds / 60)),
+        distance_km: meters > 0 ? Math.round(meters / 10) / 100 : null,
+        calories_kcal: calories > 0 ? Math.round(calories) : null,
+      });
+    });
+  } else {
+    const points = Array.from(document.getElementsByTagNameNS("*", "trkpt"));
+    const usable = points.map(point => ({
+      lat: Number(point.getAttribute("lat")),
+      lon: Number(point.getAttribute("lon")),
+      time: new Date(xmlText(point, "time")),
+    })).filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon) && Number.isFinite(point.time.getTime()));
+    if (usable.length < 2) throw new Error("El GPX debe incluir al menos dos puntos GPS con fecha y hora.");
+    const radians = (value: number) => value * Math.PI / 180;
+    let meters = 0;
+    for (let i = 1; i < usable.length; i++) {
+      const a = usable[i - 1], b = usable[i];
+      const dLat = radians(b.lat - a.lat), dLon = radians(b.lon - a.lon);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLon / 2) ** 2;
+      meters += 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    }
+    const start = usable[0].time, end = usable[usable.length - 1].time;
+    const minutes = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000));
+    if (minutes <= 0) throw new Error("El GPX no tiene una duración válida.");
+    parsed.push({
+      id: hash + ":0",
+      activity_date: start.toISOString().slice(0, 10),
+      activity_time: start.toTimeString().slice(0, 8),
+      sport_type: inferSport(xmlText(document.documentElement, "name")),
+      activity_name: xmlText(document.documentElement, "name") || label || "Actividad adidas Running",
+      duration_minutes: minutes,
+      distance_km: Math.round(meters / 10) / 100,
+      calories_kcal: null,
+    });
+  }
+  if (!parsed.length) throw new Error("No encontré actividades con fecha y duración válidas en el archivo.");
+  return parsed;
 }
 
 export function IntegrationsPage() {
