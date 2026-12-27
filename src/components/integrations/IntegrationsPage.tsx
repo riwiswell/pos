@@ -601,19 +601,19 @@ export function IntegrationsPage() {
         <div className="flex items-center gap-2"><Cloud className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Fuentes de contenido</h2><p className="text-xs text-muted-foreground">Servicios que ayudan a completar fichas y portadas. No necesitan conectar una cuenta.</p></div></div>
         <div className="grid gap-3 sm:grid-cols-2">
           <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Google Books</h3>{statusPill("Consulta automática", "good")}</div>
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Google Books</h3>{statusPill("Conectado", "good")}</div>
             <p className="text-sm text-muted-foreground">Busca información bibliográfica y portadas sugeridas cuando agregas un libro.</p>
             <p className="text-xs text-muted-foreground">Los resultados se utilizan en Aprendizaje → Libros. No importa tu historial de lectura ni necesita acceso a tu cuenta de Google.</p>
             <a href="https://books.google.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Google Books <ExternalLink className="h-3 w-3" /></a>
           </article>
           <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Wikipedia</h3>{statusPill("Consulta automática", "good")}</div>
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Wikipedia</h3>{statusPill("Conectado", "good")}</div>
             <p className="text-sm text-muted-foreground">Ayuda a encontrar imágenes de referencia y portadas para películas y videojuegos cuando agregas una ficha.</p>
             <p className="text-xs text-muted-foreground">Se utiliza en Entretenimiento y no lee ni modifica información de tus cuentas.</p>
             <a href="https://www.wikipedia.org/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Wikipedia <ExternalLink className="h-3 w-3" /></a>
           </article>
           <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Steam Store</h3>{statusPill("Consulta automática", "good")}</div>
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Steam Store</h3>{statusPill("Conectado", "good")}</div>
             <p className="text-sm text-muted-foreground">Busca fichas e imágenes oficiales de videojuegos para completar sus portadas.</p>
             <p className="text-xs text-muted-foreground">Se utiliza en Entretenimiento → Videojuegos. Es distinta de la conexión de biblioteca Steam: no consulta tus horas ni requiere autorizar una cuenta.</p>
             <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Steam Store <ExternalLink className="h-3 w-3" /></a>
