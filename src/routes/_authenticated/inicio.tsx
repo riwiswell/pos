@@ -45,7 +45,7 @@ import { addDaysISO, greeting } from "@/lib/date";
 import { normalizeDashboardWidgets, normalizeHomeDashboardLayout } from "@/domain/dashboard";
 import { getLevelProgress } from "@/domain/gamification";
 import { useLGList } from "@/hooks/use-life-graph";
-import { requestSteamApi, type SteamLibraryResponse } from "@/components/learning/SteamLibraryPanel";
+import { requestSteamApi, type SteamAchievementsResponse, type SteamLibraryResponse } from "@/components/learning/SteamLibraryPanel";
 import { usePrivatePhotos } from "@/hooks/use-private-photos";
 import { isRemoteLearningCoverPath, lookupLearningCover, resolveLearningCoverUrl } from "@/services/learning-cover.service";
 import { useHydrationEntries, useHydrationMutations } from "@/hooks/use-hydration";
@@ -494,7 +494,7 @@ function HomePage() {
 
 
 
-function HomeLearningPoster({ item, kind }: { item:any; kind:"book"|"game" }) {
+function HomeLearningPoster({ item, kind, posterUrl }: { item:any; kind:"book"|"game"; posterUrl?:string }) {
   const path=typeof item?.cover_path==="string"?item.cover_path:null;
   const remote=isRemoteLearningCoverPath(path);
   const privatePhoto=usePrivatePhotos(path&&!remote?[path]:[],Boolean(path&&!remote));
@@ -511,14 +511,16 @@ function HomeLearningPoster({ item, kind }: { item:any; kind:"book"|"game" }) {
     return ()=>{active=false;};
   },[path,item?.id,item?.title,item?.author,kind]);
 
-  const src=storedUrl||suggestedUrl;
+  const steamManagedCover=Boolean(path&&path.toLowerCase().includes("steamstatic.com"));
+  const useSteamPoster=kind==="game"&&Boolean(posterUrl)&&(!path||steamManagedCover);
+  const src=useSteamPoster?posterUrl:storedUrl||suggestedUrl;
   useEffect(()=>setImageFailed(false),[src]);
 
   return (
     <div className="relative w-[86px] shrink-0 overflow-hidden rounded-xl border border-white/15 bg-slate-900/60 shadow-sm">
       <div className="aspect-[2/3]">
         {src&&!imageFailed
-          ? <img src={src} alt={"Portada de "+String(item.title||"")} loading="lazy" decoding="async" onError={()=>setImageFailed(true)} className="h-full w-full object-contain"/>
+          ? <img src={src} alt={"Portada de "+String(item.title||"")} loading="lazy" decoding="async" onError={()=>setImageFailed(true)} className={"h-full w-full "+(kind==="game"?"object-cover":"object-contain")}/>
           : <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-2 text-center text-white">
               <span className="text-2xl">{kind==="book"?"📖":"🎮"}</span>
               <span className="line-clamp-4 break-words text-[10px] font-semibold leading-tight">{item.title}</span>
@@ -616,7 +618,8 @@ function CurrentGameCard() {
     queryKey: ["steam", "library", user?.id],
     queryFn: () => requestSteamApi<SteamLibraryResponse>("/api/steam/library"),
     enabled: Boolean(user?.id),
-    staleTime: 120_000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
     retry: false,
   });
   const activeGames = (query.data ?? []).filter(
@@ -651,25 +654,45 @@ function CurrentGameCard() {
     const bActivity = gameActivity.get(String(b.id)) ?? { date: "", recordedAt: 0 };
     return bActivity.date.localeCompare(aActivity.date) || String(b.title ?? "").localeCompare(String(a.title ?? ""), "es");
   })[0];
-  const progress = Math.min(100, Math.max(0, Number(game?.progress ?? 0)));
+  const currentSteamGame = game ? steamByTitle.get(normalizeSteamGameTitle(game.title)) : undefined;
+  const steamAchievementsQuery = useQuery({
+    queryKey: ["steam", "achievements", user?.id, currentSteamGame?.steamid ?? "primary", currentSteamGame?.appid],
+    queryFn: () => requestSteamApi<SteamAchievementsResponse>("/api/steam/achievements?appid=" + encodeURIComponent(String(currentSteamGame!.appid))),
+    enabled: Boolean(user?.id && currentSteamGame?.appid),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const hasSteamAchievementProgress = Boolean(steamAchievementsQuery.data?.supported && Number(steamAchievementsQuery.data.total) > 0);
+  const steamAchievementTotal = Math.max(0, Number(steamAchievementsQuery.data?.total) || 0);
+  const steamAchievementUnlocked = Math.max(0, Number(steamAchievementsQuery.data?.unlocked) || 0);
+  const steamAchievementPercent = steamAchievementTotal ? Math.round(steamAchievementUnlocked / steamAchievementTotal * 1000) / 10 : 0;
+  const manualProgress = Math.min(100, Math.max(0, Number(game?.progress ?? 0)));
+  const progress = hasSteamAchievementProgress ? steamAchievementPercent : manualProgress;
   const progressLabel = progress.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const progressDescription = hasSteamAchievementProgress
+    ? `${steamAchievementUnlocked} de ${steamAchievementTotal} logros en Steam`
+    : manualProgress > 0 ? progressLabel + "% de historia" : "Avance de historia sin registrar";
+  const homeSteamPosterUrl = currentSteamGame?.appid
+    ? "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/" + currentSteamGame.appid + "/library_600x900_2x.jpg"
+    : undefined;
   return (
     <section className="inicio-game-card relative min-w-0 overflow-hidden rounded-[24px] border border-violet-400/20 bg-gradient-to-br from-[#292044] via-[#211d31] to-card p-4 shadow-sm">
       <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-violet-400/10 blur-2xl" />
       <div className="relative">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-400/15 text-violet-300"><Gamepad2 className="h-5 w-5" /></span><div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-violet-300">Ocio digital</p><h2 className="text-sm font-semibold text-white">Juego actual</h2></div></div>
+          <div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-400/15 text-violet-300"><Gamepad2 className="h-5 w-5" /></span><div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-violet-300">Entretenimiento</p><h2 className="text-sm font-semibold text-white">Juego actual</h2></div></div>
           <Link to="/videojuegos" search={(prev: Record<string, unknown>) => prev} className="text-[11px] font-medium text-violet-300 hover:underline">Mis juegos <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></Link>
         </div>
         {query.isLoading ? <p className="mt-4 text-xs text-slate-300">Buscando tu juego…</p> : query.isError ? <p className="mt-4 text-xs text-slate-300">No se pudo consultar tu biblioteca de juegos.</p> : game ? (
           <div className="mt-3 flex min-w-0 items-start gap-3">
-            <HomeLearningPoster key={game.id} item={game} kind="game"/>
+            <HomeLearningPoster key={game.id} item={game} kind="game" posterUrl={homeSteamPosterUrl}/>
             <div className="min-w-0 flex-1">
               <p className="line-clamp-3 text-base font-semibold text-white">{game.title}</p>
               {(game.platform || game.genre) && <p className="mt-1 text-[11px] text-violet-200">{[game.platform, game.genre].filter(Boolean).join(" · ")}</p>}
               {(game.goal_description || game.goal_date || game.notes) && <p className="mt-1 line-clamp-2 text-xs text-slate-300">{game.goal_description || game.notes}{game.goal_date ? " · Meta: " + game.goal_date : ""}</p>}
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progress > 0 ? progressLabel + "% de historia" : "Avance sin registrar"}</span></div>
-              <Progress value={progress} className="mt-2 h-2 bg-white/10" />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progressDescription}</span></div>
+              {(hasSteamAchievementProgress||manualProgress>0)&&<Progress value={progress} className="mt-2 h-2 bg-white/10" />}
+              {currentSteamGame&&steamAchievementsQuery.isLoading&&!hasSteamAchievementProgress&&manualProgress===0&&<p className="mt-2 text-[10px] text-slate-300">Consultando logros en Steam…</p>}
             </div>
           </div>
         ) : <div className="mt-4 rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-sm font-medium text-white">Todavía no has elegido un juego activo</p><p className="mt-1 text-xs text-slate-300">Añade un juego desde la pestaña Videojuegos de Aprendizaje y aparecerá aquí automáticamente.</p></div>}

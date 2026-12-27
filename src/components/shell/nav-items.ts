@@ -26,7 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/integraciones", label: "Integraciones", icon: Cable, key: "integraciones", helpKey: "profile" },
   { to: "/diario", label: "Diario", icon: BookOpen, key: "diario", helpKey: "journal" },
   { to: "/emociones", label: "Emociones", icon: Heart, key: "emociones", helpKey: "life" },
-  { to: "/ocio", label: "Ocio", icon: Gamepad2, key: "ocio", helpKey: "learning" },
+  { to: "/ocio", label: "Entretenimiento", icon: Gamepad2, key: "ocio", helpKey: "learning" },
   { to: "/vida", label: "Vida", icon: ListTodo, key: "vida", helpKey: "life" },
   { to: "/aprendizaje", label: "Aprendizaje", icon: Languages, key: "aprendizaje", helpKey: "learning" },
   { to: "/relaciones", label: "Relaciones", icon: HeartHandshake, key: "relaciones", helpKey: "relationships" },
@@ -74,7 +74,7 @@ export const DESKTOP_NAV_GROUPS: NavGroup[] = [
   },
   {
     key: "ocio",
-    label: "Ocio",
+    label: "Entretenimiento",
     icon: Gamepad2,
     items: [nav("ocio")],
   },
