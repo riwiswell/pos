@@ -190,6 +190,13 @@ export function IntegrationsPage() {
   const [error, setError] = useState("");
   const [steamError, setSteamError] = useState("");
   const [notice, setNotice] = useState("");
+  const [providerStatus, setProviderStatus] = useState<ProviderStatuses>({
+    chess:false,strava:false,healthConnect:false,samsungHealth:false,garmin:false,nike:false,adidas:false,googleHealth:false
+  });
+  const [providerStatusLoading,setProviderStatusLoading]=useState(true);
+  const [healthConnectBusy,setHealthConnectBusy]=useState(false);
+  const [adidasBusy,setAdidasBusy]=useState(false);
+  const adidasFileInput=useRef<HTMLInputElement>(null);
 
   const api = useCallback(async (path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: Record<string, unknown>) => {
     if (!token) throw new Error("Inicia sesión de nuevo para administrar tus conexiones.");
@@ -214,6 +221,80 @@ export function IntegrationsPage() {
     }
   }, [api, token]);
 
+  const loadProviderStatuses = useCallback(async () => {
+    if (!token) { setProviderStatusLoading(false); return; }
+    try {
+      const result = await api("/api/integrations/status") as any;
+      setProviderStatus({
+        chess: result.chess === true,
+        strava: result.strava === true,
+        healthConnect: result.healthConnect === true,
+        samsungHealth: result.samsungHealth === true,
+        garmin: result.garmin === true,
+        nike: result.nike === true,
+        adidas: result.adidas === true,
+        googleHealth: result.googleHealth === true,
+        sourcePackages: Array.isArray(result.sourcePackages) ? result.sourcePackages : [],
+      });
+    } catch {
+      setProviderStatus({
+        chess:false,strava:false,healthConnect:false,samsungHealth:false,garmin:false,nike:false,adidas:false,googleHealth:false
+      });
+    } finally {
+      setProviderStatusLoading(false);
+    }
+  }, [api, token]);
+
+  const syncNativeHealthConnect = useCallback(async (requestPermission: boolean) => {
+    setHealthConnectBusy(true);
+    setError("");
+    try {
+      const permission = await callPersonalOSNative(requestPermission ? "connect" : "getStatus");
+      if (permission.connected !== true) {
+        if (permission.error) throw new Error(String(permission.error));
+        await api("/api/health-connect/sync", "POST", {
+          device_status:{connected:false,source_packages:[]}, activities:[]
+        }).catch(()=>undefined);
+        await loadProviderStatuses();
+        if (requestPermission) throw new Error("No concediste el permiso de lectura de entrenamientos a Personal OS.");
+        return;
+      }
+      const history = await callPersonalOSNative("readActivities", 180);
+      const activities = Array.isArray(history.activities) ? history.activities : [];
+      const result = await api("/api/health-connect/sync", "POST", {
+        device_status:{
+          connected:true,
+          source_packages:Array.isArray(history.source_packages)?history.source_packages:[]
+        },
+        activities
+      });
+      await loadProviderStatuses();
+      setNotice("Health Connect conectado. POS recibió " + Number(result.imported || 0).toLocaleString("es-CO") + " entrenamientos nuevos o actualizados.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo conectar con Health Connect.");
+    } finally {
+      setHealthConnectBusy(false);
+    }
+  }, [api, loadProviderStatuses]);
+
+  const importAdidasExport = async (file?: File) => {
+    if (!file) return;
+    setAdidasBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const activities = await parseAdidasExport(file);
+      const result = await api("/api/adidas/import", "POST", {activities});
+      await loadProviderStatuses();
+      setNotice("Se importaron " + Number(result.imported || 0).toLocaleString("es-CO") + " actividades de adidas Running en Deportes.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo importar el archivo de adidas Running.");
+    } finally {
+      setAdidasBusy(false);
+      if (adidasFileInput.current) adidasFileInput.current.value = "";
+    }
+  };
+
   const loadSteam = useCallback(async (announce = false) => {
     if (!token || !userId) { setSteamLoading(false); return; }
     setSteamLoading(true);
@@ -236,6 +317,33 @@ export function IntegrationsPage() {
 
   useEffect(() => { void loadStatus(); }, [loadStatus]);
   useEffect(() => { void loadSteam(); }, [loadSteam]);
+  useEffect(() => { void loadProviderStatuses(); }, [loadProviderStatuses]);
+
+  useEffect(() => {
+    if (!(window as any).PersonalOSNative) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const nativeStatus = await callPersonalOSNative("getStatus");
+        const history = nativeStatus.connected
+          ? await callPersonalOSNative("readActivities", 180)
+          : { activities: [], source_packages: [] };
+        if (cancelled) return;
+        await api("/api/health-connect/sync", "POST", {
+          device_status:{
+            connected:nativeStatus.connected===true,
+            source_packages:Array.isArray(history.source_packages)?history.source_packages:[]
+          },
+          activities:Array.isArray(history.activities)?history.activities:[]
+        });
+        if (!cancelled) await loadProviderStatuses();
+      } catch {
+        // Browser-only sessions have no native Android bridge. The server-side
+        // connection status remains available to all devices.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [api,loadProviderStatuses]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -287,14 +395,9 @@ export function IntegrationsPage() {
     ? new Date(value).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
     : "Aún no sincronizado";
 
-  const stravaStatusLabel = loading ? "Comprobando…" : strava?.connected
-    ? "Conectado"
-    : strava?.statusError
-      ? "No se pudo verificar"
-      : strava?.needsMigration
-        ? "En preparación"
-        : "No conectado";
-  const steamStatusLabel = steamLoading ? "Comprobando…" : steam ? "Conectado" : "No se pudo verificar";
+  const stravaConnected = strava?.connected === true;
+  const steamConnected = steam !== null;
+  const statusText = (connected:boolean) => connected ? "Conectado" : "No conectado";
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-20">
