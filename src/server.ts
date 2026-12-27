@@ -6,7 +6,7 @@ type ChatRole="system"|"user"|"assistant";
 type WorkersAiBinding={
  run:(model:string,input:{messages:Array<{role:ChatRole;content:string}>;max_tokens?:number;temperature?:number})=>Promise<unknown>;
 };
-type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;STRAVA_CLIENT_ID?:string;STRAVA_CLIENT_SECRET?:string;STRAVA_TOKEN_ENCRYPTION_KEY?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
+type Env={SUPABASE_URL?:string;SUPABASE_SECRET_KEY?:string;SUPABASE_SERVICE_ROLE_KEY?:string;SUPABASE_PUBLISHABLE_KEY?:string;VITE_SUPABASE_PUBLISHABLE_KEY?:string;STEAM_API_KEY?:string;STRAVA_CLIENT_ID?:string;STRAVA_CLIENT_SECRET?:string;STRAVA_TOKEN_ENCRYPTION_KEY?:string;GOOGLE_HEALTH_CLIENT_ID?:string;GOOGLE_HEALTH_CLIENT_SECRET?:string;GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY?:string;GOOGLE_HEALTH_REDIRECT_URI?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string;AI?:WorkersAiBinding};
 type ServerEntry={fetch:(request:Request,env:unknown,ctx:unknown)=>Promise<Response>|Response};
 const ALLOWED_PUSH_HOSTS = [
  "fcm.googleapis.com",
@@ -1090,6 +1090,236 @@ async function handleStravaDisconnect(request:Request,env:Env){
   if(!deleted.ok)throw new Error("El permiso fue revocado en Strava, pero no se pudo limpiar la conexión de POS.");
   return json({disconnected:true,historyPreserved:true});
  }catch(error){return json({error:error instanceof Error?error.message:"No se pudo desconectar Strava."},503);}
+}
+const GOOGLE_HEALTH_SCOPE="https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly";
+function googleHealthConfigured(env:Env){
+ return Boolean(env.GOOGLE_HEALTH_CLIENT_ID&&env.GOOGLE_HEALTH_CLIENT_SECRET&&env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY);
+}
+async function googleHealthCryptoKey(secret:string){
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));
+ return crypto.subtle.importKey("raw",digest,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+}
+async function encryptGoogleHealthToken(secret:string,token:string){
+ const key=await googleHealthCryptoKey(secret);const iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(token));
+ return stravaBase64Encode(iv)+"."+stravaBase64Encode(new Uint8Array(encrypted));
+}
+async function decryptGoogleHealthToken(secret:string,value:string){
+ const parts=value.split(".");if(parts.length!==2)throw new Error("El token cifrado de Google Health no tiene un formato válido.");
+ const key=await googleHealthCryptoKey(secret);const iv=stravaBase64Decode(parts[0]);const encrypted=stravaBase64Decode(parts[1]);
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,encrypted);
+ return new TextDecoder().decode(plain);
+}
+function googleHealthRedirect(request:Request,result:"connected"|"error"|"denied"|"not_linked"){
+ const target=new URL("/integraciones",request.url);target.searchParams.set("googlehealth",result);return Response.redirect(target.toString(),302);
+}
+async function readGoogleHealthConnection(env:Env,userId:string){
+ const response=await supabaseFetch(env,"google_health_connections?user_id=eq."+encodeURIComponent(userId)+"&select=*&limit=1");
+ if(!response.ok){const detail=await response.text();if(response.status===404||detail.includes("google_health_connections"))throw new Error("Falta ejecutar la migración de Google Health en la base de POS.");throw new Error("No se pudo leer la conexión de Google Health: "+detail.slice(0,220));}
+ const rows=await response.json() as any[];return rows[0]??null;
+}
+async function ensureGoogleHealthAccessToken(env:Env,connection:any){
+ if(!googleHealthConfigured(env))throw new Error("Configura las credenciales de Google Health en el Worker de POS.");
+ if(Date.parse(String(connection.token_expires_at||""))>Date.now()+5*60*1000){
+  return await decryptGoogleHealthToken(env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY!,String(connection.access_token_ciphertext));
+ }
+ const refreshToken=await decryptGoogleHealthToken(env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY!,String(connection.refresh_token_ciphertext));
+ const response=await fetch("https://oauth2.googleapis.com/token",{
+  method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+  body:new URLSearchParams({
+   client_id:String(env.GOOGLE_HEALTH_CLIENT_ID),client_secret:String(env.GOOGLE_HEALTH_CLIENT_SECRET),
+   grant_type:"refresh_token",refresh_token:refreshToken
+  }).toString(),signal:AbortSignal.timeout(15000)
+ });
+ const result=await response.json() as any;
+ if(!response.ok||!result.access_token)throw new Error("Google Health no pudo renovar la autorización. Vuelve a conectar tu cuenta.");
+ const nextRefresh=String(result.refresh_token||refreshToken);
+ const expiresIn=Math.max(60,Number(result.expires_in)||3600);
+ const saved=await supabaseFetch(env,"google_health_connections?user_id=eq."+encodeURIComponent(String(connection.user_id)),{
+  method:"PATCH",body:JSON.stringify({
+   access_token_ciphertext:await encryptGoogleHealthToken(env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY!,String(result.access_token)),
+   refresh_token_ciphertext:nextRefresh===refreshToken?connection.refresh_token_ciphertext:await encryptGoogleHealthToken(env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY!,nextRefresh),
+   token_expires_at:new Date(Date.now()+expiresIn*1000).toISOString()
+  })
+ });
+ if(!saved.ok)throw new Error("No se pudo guardar la renovación segura de Google Health.");
+ return String(result.access_token);
+}
+async function verifyGoogleHealthIdentity(accessToken:string){
+ const response=await fetch("https://health.googleapis.com/v4/users/me/identity",{
+  headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"},signal:AbortSignal.timeout(12000)
+ });
+ const payload=await response.json().catch(()=>({})) as any;
+ if(!response.ok){
+  const detail=JSON.stringify(payload);
+  if(response.status===400&&/ACCOUNT_NOT_LINKED|not linked/i.test(detail))return {linked:false,identity:null};
+  throw new Error("Google Health no pudo verificar el perfil vinculado (HTTP "+response.status+").");
+ }
+ const identity=String(payload.healthUserId||payload.health_user_id||"");
+ return {linked:Boolean(identity),identity:payload};
+}
+async function handleGoogleHealthConnect(request:Request,env:Env){
+ if(request.method!=="POST")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ if(!googleHealthConfigured(env))return json({error:"Faltan GOOGLE_HEALTH_CLIENT_ID, GOOGLE_HEALTH_CLIENT_SECRET y GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY en el Worker."},503);
+ const state=stravaBase64Encode(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+ const saved=await supabaseFetch(env,"google_health_oauth_states",{method:"POST",body:JSON.stringify({state,user_id:user.id,expires_at:new Date(Date.now()+10*60*1000).toISOString()})});
+ if(!saved.ok)return json({error:"No se pudo iniciar la autorización privada de Google Health. Comprueba la migración de POS."},503);
+ const redirectUri=env.GOOGLE_HEALTH_REDIRECT_URI||new URL("/api/google-health/callback",request.url).toString();
+ const authorize=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+ authorize.searchParams.set("client_id",String(env.GOOGLE_HEALTH_CLIENT_ID));
+ authorize.searchParams.set("redirect_uri",redirectUri);
+ authorize.searchParams.set("response_type","code");
+ authorize.searchParams.set("access_type","offline");
+ authorize.searchParams.set("prompt","consent");
+ authorize.searchParams.set("include_granted_scopes","true");
+ authorize.searchParams.set("scope",GOOGLE_HEALTH_SCOPE);
+ authorize.searchParams.set("state",state);
+ return json({authorizationUrl:authorize.toString()});
+}
+async function handleGoogleHealthCallback(request:Request,env:Env){
+ const url=new URL(request.url);
+ if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ if(url.searchParams.has("error"))return googleHealthRedirect(request,"denied");
+ const state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";
+ if(!state||!code||!googleHealthConfigured(env))return googleHealthRedirect(request,"error");
+ try{
+  const lookup=await supabaseFetch(env,"google_health_oauth_states?state=eq."+encodeURIComponent(state)+"&select=state,user_id,expires_at&limit=1");
+  if(!lookup.ok)return googleHealthRedirect(request,"error");
+  const rows=await lookup.json() as any[];const pending=rows[0];
+  if(!pending||Date.parse(String(pending.expires_at))<=Date.now())return googleHealthRedirect(request,"error");
+  const removed=await supabaseFetch(env,"google_health_oauth_states?state=eq."+encodeURIComponent(state),{method:"DELETE"});
+  if(!removed.ok)return googleHealthRedirect(request,"error");
+  const redirectUri=env.GOOGLE_HEALTH_REDIRECT_URI||new URL("/api/google-health/callback",request.url).toString();
+  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{
+   method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+   body:new URLSearchParams({
+    code,client_id:String(env.GOOGLE_HEALTH_CLIENT_ID),client_secret:String(env.GOOGLE_HEALTH_CLIENT_SECRET),
+    redirect_uri:redirectUri,grant_type:"authorization_code"
+   }).toString(),signal:AbortSignal.timeout(15000)
+  });
+  const tokens=await tokenResponse.json() as any;
+  if(!tokenResponse.ok||!tokens.access_token||!tokens.refresh_token)return googleHealthRedirect(request,"error");
+  const verified=await verifyGoogleHealthIdentity(String(tokens.access_token));
+  if(!verified.linked)return googleHealthRedirect(request,"not_linked");
+  const expiresIn=Math.max(60,Number(tokens.expires_in)||3600);
+  const scopes=String(tokens.scope||GOOGLE_HEALTH_SCOPE).split(/\s+/).filter(Boolean);
+  const connection={
+   user_id:pending.user_id,health_user_id:String(verified.identity.healthUserId||verified.identity.health_user_id),
+   legacy_user_id:verified.identity.legacyUserId||verified.identity.legacy_user_id||null,scopes,
+   access_token_ciphertext:await encryptGoogleHealthToken(env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY!,String(tokens.access_token)),
+   refresh_token_ciphertext:await encryptGoogleHealthToken(env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY!,String(tokens.refresh_token)),
+   token_expires_at:new Date(Date.now()+expiresIn*1000).toISOString()
+  };
+  const savedConnection=await supabaseFetch(env,"google_health_connections?on_conflict=user_id",{
+   method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(connection)
+  });
+  if(!savedConnection.ok)return googleHealthRedirect(request,"error");
+  return googleHealthRedirect(request,"connected");
+ }catch(error){
+  console.error("[google-health] OAuth callback failed",error instanceof Error?error.message:"unknown error");
+  return googleHealthRedirect(request,"error");
+ }
+}
+async function handleGoogleHealthStatus(request:Request,env:Env){
+ if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ if(!googleHealthConfigured(env))return json({configured:false,connected:false});
+ try{
+  const connection=await readGoogleHealthConnection(env,user.id);if(!connection)return json({configured:true,connected:false});
+  const accessToken=await ensureGoogleHealthAccessToken(env,connection);
+  const verified=await verifyGoogleHealthIdentity(accessToken);
+  if(!verified.linked)return json({configured:true,connected:false,accountLinked:false});
+  return json({configured:true,connected:true,accountLinked:true,healthUserId:verified.identity.healthUserId||verified.identity.health_user_id,lastSyncedAt:connection.last_synced_at||null});
+ }catch(error){
+  return json({configured:true,connected:false,error:error instanceof Error?error.message:"No se pudo verificar Google Health."});
+ }
+}
+async function handleGoogleHealthSync(request:Request,env:Env){
+ if(request.method!=="POST")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ if(!googleHealthConfigured(env))return json({error:"Faltan las credenciales de Google Health en el Worker."},503);
+ try{
+  const connection=await readGoogleHealthConnection(env,user.id);if(!connection)return json({error:"Primero conecta Google Health."},409);
+  const accessToken=await ensureGoogleHealthAccessToken(env,connection);
+  const verified=await verifyGoogleHealthIdentity(accessToken);
+  if(!verified.linked)return json({error:"Tu cuenta de Google todavía no está vinculada a Google Health. Abre la app Google Health, inicia sesión con tu cuenta personal y crea o migra tu perfil."},409);
+  const since=new Date(Date.now()-180*86400000).toISOString();
+  const filter='exercise.interval.start_time >= "'+since+'"';
+  let pageToken="";let imported=0;let received=0;const rows:any[]=[];
+  for(let page=0;page<20;page++){
+   const endpoint=new URL("https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints");
+   endpoint.searchParams.set("pageSize","25");endpoint.searchParams.set("filter",filter);
+   if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
+   const response=await fetch(endpoint.toString(),{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+   const payload=await response.json() as any;
+   if(!response.ok)throw new Error("Google Health respondió con el estado "+response.status+" al consultar entrenamientos.");
+   const points=Array.isArray(payload.dataPoints)?payload.dataPoints:[];
+   received+=points.length;
+   for(const point of points){
+    const exercise=point.exercise||point.data?.exercise||{};
+    const interval=exercise.interval||{};
+    const start=String(interval.startTime||interval.start_time||"");
+    const end=String(interval.endTime||interval.end_time||"");
+    const startDate=new Date(start),endDate=new Date(end);
+    if(!Number.isFinite(startDate.getTime())||!Number.isFinite(endDate.getTime())||endDate<=startDate)continue;
+    const durationText=String(exercise.activeDuration||exercise.active_duration||"");
+    const durationSeconds=Number(durationText.replace(/s$/,""));
+    const durationMinutes=Math.max(1,Math.round((Number.isFinite(durationSeconds)&&durationSeconds>0?durationSeconds:(endDate.getTime()-startDate.getTime())/1000)/60));
+    const rawType=String(exercise.exerciseType||exercise.exercise_type||"").toUpperCase();
+    let sport:"football"|"cycling"|"running"|"walking"|"swimming"|"strength"|"other"="other";
+    if(["RUNNING","TREADMILL_RUNNING","TRAIL_RUNNING"].includes(rawType))sport="running";
+    else if(["WALKING","HIKING"].includes(rawType))sport="walking";
+    else if(["BIKING","CYCLING","STATIONARY_BIKING"].includes(rawType))sport="cycling";
+    else if(["SWIMMING","POOL_SWIMMING","OPEN_WATER_SWIMMING"].includes(rawType))sport="swimming";
+    else if(["SOCCER","FOOTBALL"].includes(rawType))sport="football";
+    else if(/STRENGTH|WEIGHT|FITNESS|WORKOUT/.test(rawType))sport="strength";
+    const metrics=exercise.metricsSummary||exercise.metrics_summary||{};
+    const distanceMillimeters=Number(metrics.distanceMillimeters??metrics.distance_millimeters);
+    const calories=Number(metrics.caloriesKcal??metrics.calories_kcal);
+    const resourceName=String(point.name||point.id||"");
+    const resourceId=resourceName.split("/").pop()||start+"|"+rawType;
+    rows.push({
+     user_id:user.id,activity_date:startDate.toISOString().slice(0,10),activity_time:startDate.toISOString().slice(11,19),
+     sport_type:sport,activity_name:String(exercise.displayName||exercise.display_name||rawType||"Entrenamiento Google Health").slice(0,160),
+     duration_minutes:durationMinutes,distance_km:Number.isFinite(distanceMillimeters)&&distanceMillimeters>0?Math.round(distanceMillimeters/10000)/100:null,
+     calories_kcal:Number.isFinite(calories)&&calories>0?Math.round(calories):null,
+     notes:"Importado desde Google Health API.",source:"google_health",source_provider:"google_health",
+     source_record_id:"google-health:"+resourceId
+    });
+   }
+   pageToken=String(payload.nextPageToken||"");
+   if(!pageToken||points.length===0)break;
+  }
+  if(rows.length){
+   const saved=await supabaseFetch(env,"sport_activities?on_conflict=user_id%2Csource_record_id",{
+    method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)
+   });
+   if(!saved.ok)throw new Error("No se pudieron guardar los entrenamientos de Google Health en Deportes.");
+   imported=rows.length;
+  }
+  await supabaseFetch(env,"google_health_connections?user_id=eq."+encodeURIComponent(user.id),{
+   method:"PATCH",body:JSON.stringify({last_synced_at:new Date().toISOString()})
+  });
+  return json({connected:true,received,imported,provider:"google_health"});
+ }catch(error){
+  return json({error:error instanceof Error?error.message:"No se pudo sincronizar Google Health."},503);
+ }
+}
+async function handleGoogleHealthDisconnect(request:Request,env:Env){
+ if(request.method!=="DELETE")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ try{
+  const connection=await readGoogleHealthConnection(env,user.id);
+  if(!connection)return json({disconnected:true,historyPreserved:true});
+  const refreshToken=await decryptGoogleHealthToken(env.GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY!,String(connection.refresh_token_ciphertext));
+  await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token:refreshToken}).toString(),signal:AbortSignal.timeout(10000)}).catch(()=>undefined);
+  const deleted=await supabaseFetch(env,"google_health_connections?user_id=eq."+encodeURIComponent(user.id),{method:"DELETE"});
+  if(!deleted.ok)return json({error:"No se pudo eliminar la autorización de Google Health en POS."},503);
+  return json({disconnected:true,historyPreserved:true});
+ }catch(error){
+  return json({error:error instanceof Error?error.message:"No se pudo desconectar Google Health."},503);
+ }
 }
 async function handleIntegrationStatus(request:Request,env:Env){
  if(request.method!=="GET")return json({error:"Método no permitido"},405);
