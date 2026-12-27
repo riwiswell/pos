@@ -20,8 +20,8 @@ function OcioPage() {
     <div className="space-y-5 pb-24">
       <GlobalDateHeader />
       <header>
-        <h1 className="flex items-center gap-2 text-xl font-semibold">Ocio <HelpTip helpKey="learning" /></h1>
-        <p className="text-sm text-muted-foreground">Películas, series, videojuegos y ajedrez: disfruta, juega y registra tu tiempo.</p>
+        <h1 className="flex items-center gap-2 text-xl font-semibold">Entretenimiento <HelpTip helpKey="learning" /></h1>
+        <p className="text-sm text-muted-foreground">Películas, series, videojuegos y ajedrez: disfruta y registra tus actividades.</p>
       </header>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl border bg-muted/30 p-1">
         {tabs.map(({ key, label, icon: Icon }) => (
