@@ -1,5 +1,6 @@
 package com.riwiswell.personalos;
 
+import android.app.Activity;
 import androidx.activity.ComponentActivity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
