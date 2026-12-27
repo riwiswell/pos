@@ -1033,7 +1033,7 @@ async function handleStravaSync(request:Request,env:Env){
    const rows=activities.filter((activity)=>allYears||String(activity.start_date_local||activity.start_date||"").slice(0,4)===year).map((activity)=>({
     user_id:user.id,activity_id:String(activity.id_str||activity.id),activity_name:String(activity.name||""),
     sport_type:String(activity.sport_type||activity.type||""),start_date_local:String(activity.start_date_local||activity.start_date),
-    distance_m:Math.max(0,Number(activity.distance)||0),moving_time_s:Math.max(0,Math.trunc(Number(activity.moving_time)||0)),
+    device_name:String(activity.device_name||""),distance_m:Math.max(0,Number(activity.distance)||0),moving_time_s:Math.max(0,Math.trunc(Number(activity.moving_time)||0)),
    })).filter((activity)=>activity.activity_id&&activity.start_date_local&&activity.start_date_local.slice(0,10)>=start);
    if(rows.length){
     const saved=await supabaseFetch(env,"strava_activities?on_conflict=user_id%2Cactivity_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
@@ -1044,6 +1044,7 @@ async function handleStravaSync(request:Request,env:Env){
      activity_time:String(activity.start_date_local).slice(11,19)||null,
      sport_type:stravaSportCategory(activity.sport_type),
      activity_name:String(activity.activity_name||activity.sport_type||"Actividad Strava").slice(0,160),
+     source_provider:/nike/i.test(String(activity.device_name||""))?"nike":"strava",
      duration_minutes:Math.max(0,Math.round((Number(activity.moving_time_s)||0)/60)),
      distance_km:Math.max(0,Math.round((Number(activity.distance_m)||0)/10)/100),
      calories_kcal:null,
@@ -1090,13 +1091,97 @@ async function handleStravaDisconnect(request:Request,env:Env){
   return json({disconnected:true,historyPreserved:true});
  }catch(error){return json({error:error instanceof Error?error.message:"No se pudo desconectar Strava."},503);}
 }
-async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
+async async function handleIntegrationStatus(request:Request,env:Env){
+ if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ const [stravaConnection,healthRows,providerRows,chessResponse]=await Promise.all([
+  stravaConfigured(env)?readStravaConnection(env,user.id).catch(()=>null):Promise.resolve(null),
+  supabaseFetch(env,"health_connect_connections?user_id=eq."+encodeURIComponent(user.id)+"&select=permission_granted,source_packages,last_seen_at,last_synced_at&limit=1").then(async r=>r.ok?await r.json() as any[]:[]).catch(()=>[]),
+  supabaseFetch(env,"sport_activities?user_id=eq."+encodeURIComponent(user.id)+"&select=source_provider&source_provider=not.is.null&limit=1000").then(async r=>r.ok?await r.json() as any[]:[]).catch(()=>[]),
+  fetch("https://api.chess.com/pub/player/ricardowiswell",{headers:{Accept:"application/json","User-Agent":"POS-Personal-OS/1.0 (contact: riwiswell@gmail.com)"},signal:AbortSignal.timeout(8000)}).catch(()=>null)
+ ]);
+ const health=healthRows[0]||null;
+ const healthFresh=Boolean(health?.last_seen_at&&Date.now()-Date.parse(String(health.last_seen_at))<30*24*60*60*1000);
+ const packages=new Set(Array.isArray(health?.source_packages)?health.source_packages.map((x:any)=>String(x).toLowerCase()):[]);
+ const providers=new Set(providerRows.map((row:any)=>String(row.source_provider||"").toLowerCase()).filter(Boolean));
+ const chessConnected=Boolean(chessResponse?.ok);
+ return json({
+  chess:chessConnected,
+  strava:Boolean(stravaConfigured(env)&&stravaConnection),
+  healthConnect:Boolean(health?.permission_granted&&healthFresh),
+  healthConnectLastSeen:health?.last_seen_at||null,
+  sourcePackages:[...packages],
+  samsungHealth:packages.has("com.sec.android.app.shealth")||providers.has("samsung_health"),
+  garmin:packages.has("com.garmin.android.apps.connectmobile")||providers.has("garmin"),
+  nike:providers.has("nike"),
+  adidas:providers.has("adidas"),
+  googleHealth:false
+ });
+}
+function healthProviderFromPackage(value:string):string|null{
+ const pkg=String(value||"").trim().toLowerCase();
+ if(pkg==="com.sec.android.app.shealth")return "samsung_health";
+ if(pkg==="com.garmin.android.apps.connectmobile"||pkg.startsWith("com.garmin.android.apps.connectmobile."))return "garmin";
+ if(pkg==="com.google.android.apps.fitness")return "google_fit";
+ return null;
+}
+async function handleHealthConnectStatus(request:Request,env:Env){
+ if(request.method!=="GET")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ try{
+  const result=await supabaseFetch(env,"health_connect_connections?user_id=eq."+encodeURIComponent(user.id)+"&select=permission_granted,source_packages,last_seen_at,last_synced_at&limit=1");
+  if(!result.ok)return json({connected:false,permissionGranted:false,sourcePackages:[],configured:false});
+  const rows=await result.json() as any[];const row=rows[0];
+  const fresh=Boolean(row?.last_seen_at&&Date.now()-Date.parse(String(row.last_seen_at))<30*24*60*60*1000);
+  return json({connected:Boolean(row?.permission_granted&&fresh),permissionGranted:Boolean(row?.permission_granted),sourcePackages:Array.isArray(row?.source_packages)?row.source_packages:[],lastSeenAt:row?.last_seen_at||null,lastSyncedAt:row?.last_synced_at||null,configured:true});
+ }catch{return json({connected:false,permissionGranted:false,sourcePackages:[],configured:false});}
+}
+async function handleHealthConnectSync(request:Request,env:Env){
+ if(request.method!=="POST")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ let body:any;try{body=await request.json()}catch{return json({error:"JSON no válido"},400)}
+ const device=body?.device_status&&typeof body.device_status==="object"?body.device_status:{};
+ const permissionGranted=device.connected===true;
+ const packageList=Array.isArray(device.source_packages)?device.source_packages.map((value:any)=>String(value).toLowerCase()).filter((value:string)=>healthProviderFromPackage(value)!==null):[];
+ const connection={user_id:user.id,permission_granted:permissionGranted,source_packages:[...new Set(packageList)],last_seen_at:new Date().toISOString(),last_synced_at:new Date().toISOString()};
+ const savedConnection=await supabaseFetch(env,"health_connect_connections?on_conflict=user_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(connection)});
+ if(!savedConnection.ok)return json({error:"No se pudo guardar el estado de Health Connect. Comprueba que ejecutaste la migración de integraciones."},503);
+ const incoming=Array.isArray(body?.activities)?body.activities.slice(0,500):[];
+ const rows:any[]=[];
+ for(const activity of incoming){
+  const sourcePackage=String(activity?.source_package||"").toLowerCase();
+  const provider=healthProviderFromPackage(sourcePackage);
+  const externalId=String(activity?.id||"").trim();
+  const date=String(activity?.activity_date||"").slice(0,10);
+  const sport=String(activity?.sport_type||"other");
+  const duration=Math.trunc(Number(activity?.duration_minutes));
+  if(!provider||!externalId||externalId.length>180||!/^d{4}-d{2}-d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
+  const allowedSports=new Set(["football","cycling","running","walking","swimming","strength","other"]);
+  const timeValue=String(activity?.activity_time||"");
+  const time=/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(timeValue)?timeValue:null;
+  rows.push({
+   user_id:user.id,activity_date:date,activity_time:time,sport_type:allowedSports.has(sport)?sport:"other",
+   activity_name:String(activity?.activity_name||"Actividad desde "+provider).slice(0,160),
+   duration_minutes:duration,distance_km:null,calories_kcal:null,notes:"Importado desde Health Connect.",source:"health_connect",
+   source_provider:provider,source_record_id:"health-connect:"+sourcePackage+":"+externalId
+  });
+ }
+ if(rows.length){
+  const inserted=await supabaseFetch(env,"sport_activities?on_conflict=user_id%2Csource_record_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
+  if(!inserted.ok)return json({error:"Health Connect autorizó el acceso, pero no se pudo importar el historial deportivo."},503);
+ }
+ return json({connected:permissionGranted,received:incoming.length,imported:rows.length,sourcePackages:[...new Set(packageList)],lastSyncedAt:connection.last_synced_at});
+}
+function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
  const url=new URL(request.url);
  if(url.pathname==="/api/strava/connect")return handleStravaConnect(request,env);
  if(url.pathname==="/api/strava/callback")return handleStravaCallback(request,env);
  if(url.pathname==="/api/strava/status")return handleStravaStatus(request,env);
  if(url.pathname==="/api/strava/sync")return handleStravaSync(request,env);
  if(url.pathname==="/api/strava/disconnect")return handleStravaDisconnect(request,env);
+ if(url.pathname==="/api/integrations/status")return handleIntegrationStatus(request,env);
+ if(url.pathname==="/api/health-connect/status")return handleHealthConnectStatus(request,env);
+ if(url.pathname==="/api/health-connect/sync")return handleHealthConnectSync(request,env);
  if(url.pathname==="/api/learning-cover-image")return handleLearningCoverImage(request,ctx);
  if(url.pathname==="/api/learning-cover")return handleLearningCover(request);
  if(url.pathname==="/api/steam/library")return handleSteamLibrary(request,env);
