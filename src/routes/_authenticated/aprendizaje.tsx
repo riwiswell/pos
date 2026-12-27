@@ -718,7 +718,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const[legacyTotalInput,setLegacyTotalInput]=useState(minutesToHoursInput(minutesPlayed));
   const[savingLegacyTotal,setSavingLegacyTotal]=useState(false);
   const input=useRef<HTMLInputElement>(null);
-  const cardRef=useRef<HTMLArticleElement>(null);
+  const cardRef=useRef<HTMLElement>(null);
   const totalPlayedMinutes=Math.round(minutesPlayed);
   useEffect(()=>setLegacyTotalInput(minutesToHoursInput(totalPlayedMinutes)),[totalPlayedMinutes]);
 
