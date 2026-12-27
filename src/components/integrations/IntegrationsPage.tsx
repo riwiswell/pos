@@ -183,7 +183,7 @@ export function IntegrationsPage() {
 
       <section aria-label="Estado de las conexiones" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Steam</p><div className="mt-1">{statusPill(steamStatusLabel, steam ? "good" : steamLoading ? "muted" : "warning")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Strava</p><div className="mt-1">{statusPill(stravaStatusLabel, strava?.connected ? "good" : strava?.needsMigration ? "warning" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Strava</p><div className="mt-1">{statusPill(stravaStatusLabel, strava?.connected ? "good" : strava?.needsMigration || strava?.statusError ? "warning" : "muted")}</div></div>
         <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Chess.com</p><div className="mt-1">{statusPill("Datos públicos", "good")}</div></div>
         <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Health Connect</p><div className="mt-1">{statusPill("En preparación", "warning")}</div></div>
         <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Samsung Health</p><div className="mt-1">{statusPill("En preparación", "warning")}</div></div>
@@ -204,7 +204,7 @@ export function IntegrationsPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta los juegos de tu perfil, las horas registradas, la última actividad y los logros que Steam permite mostrar.</p></div>
-            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Entretenimiento → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS. También puedes agregar juegos seleccionados de una biblioteca familiar desde Ocio. No necesitas compartir tu contraseña: el perfil y los detalles de juegos deben estar visibles para poder consultarlos.</p></div>
+            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Entretenimiento → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS. También puedes agregar juegos seleccionados de una biblioteca familiar desde Entretenimiento. No necesitas compartir tu contraseña: el perfil y los detalles de juegos deben estar visibles para poder consultarlos.</p></div>
           </div>
           {steam && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Juegos recibidos</p><p className="text-lg font-semibold tabular-nums">{Number(steam.game_count || steam.games?.length || 0).toLocaleString("es-CO")}</p></div>
@@ -217,7 +217,7 @@ export function IntegrationsPage() {
               <RefreshCw className={"mr-1.5 h-4 w-4 " + (steamLoading || steamBusy ? "animate-spin" : "")} />{steamLoading || steamBusy ? "Consultando…" : "Actualizar biblioteca"}
             </Button>
             <a href="https://steamcommunity.com/profiles/76561199548249989/" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm">Ver perfil de Steam <ExternalLink className="h-3.5 w-3.5" /></a>
-            <a href="/ocio" className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm">Abrir Ocio <ExternalLink className="h-3.5 w-3.5" /></a>
+            <a href="/ocio" className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm">Abrir Entretenimiento <ExternalLink className="h-3.5 w-3.5" /></a>
           </div>
           <p className="text-xs text-muted-foreground">No escribas ni compartas tu contraseña de Steam en POS. Para consultar tu biblioteca, Steam debe permitir que se vean los detalles de tus juegos.</p>
         </article>
@@ -307,7 +307,7 @@ export function IntegrationsPage() {
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill("Aún no disponible")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill("No integrado", "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Permite compartir registros compatibles de dispositivos Fitbit y Google Pixel Watch, como actividad, pasos, sueño y otras métricas disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Salud y Deportes, sin mezclar los datos de tus distintas fuentes.</p></div></div>
           <p className="text-sm text-muted-foreground">Esta conexión todavía no está habilitada en POS. Cuando esté disponible, podrás autorizar qué datos de Fitbit o Pixel Watch quieres compartir.</p>
           <a href="https://developers.google.com/health/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Información oficial de Google Health <ExternalLink className="h-3 w-3" /></a>
@@ -326,7 +326,7 @@ export function IntegrationsPage() {
           <article className="glass space-y-2 rounded-2xl p-4">
             <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Wikipedia</h3>{statusPill("Consulta automática", "good")}</div>
             <p className="text-sm text-muted-foreground">Ayuda a encontrar imágenes de referencia y portadas para películas y videojuegos cuando agregas una ficha.</p>
-            <p className="text-xs text-muted-foreground">Se utiliza en Ocio y no lee ni modifica información de tus cuentas.</p>
+            <p className="text-xs text-muted-foreground">Se utiliza en Entretenimiento y no lee ni modifica información de tus cuentas.</p>
             <a href="https://www.wikipedia.org/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Wikipedia <ExternalLink className="h-3 w-3" /></a>
           </article>
           <article className="glass space-y-2 rounded-2xl p-4">
