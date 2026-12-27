@@ -36,6 +36,7 @@ public class MainActivity extends ComponentActivity {
     private AppUpdater appUpdater;
     private ValueCallback<Uri[]> uploadCallback;
     private HealthConnectBridge healthConnectBridge;
+    private boolean healthBridgeAttached = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,7 +63,6 @@ public class MainActivity extends ComponentActivity {
         // The bridge exposes only Health Connect read permissions/data. External
         // links are opened outside this WebView, where this interface is absent.
         healthConnectBridge = new HealthConnectBridge(this, webView);
-        webView.addJavascriptInterface(healthConnectBridge, "PersonalOSNative");
 
         // Apply insets to the outer container, not to the WebView's own
         // drawing surface. This moves the whole web viewport below the clock,
@@ -98,6 +98,22 @@ public class MainActivity extends ComponentActivity {
         settings.setAllowContentAccess(true);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                Uri pageUri = Uri.parse(url);
+                boolean trustedPosOrigin = "https".equalsIgnoreCase(pageUri.getScheme())
+                        && "pos.riwiswell.workers.dev".equalsIgnoreCase(pageUri.getHost());
+                if (healthConnectBridge != null) healthConnectBridge.setTrustedOrigin(trustedPosOrigin);
+                if (trustedPosOrigin && !healthBridgeAttached) {
+                    view.addJavascriptInterface(healthConnectBridge, "PersonalOSNative");
+                    healthBridgeAttached = true;
+                } else if (!trustedPosOrigin && healthBridgeAttached) {
+                    view.removeJavascriptInterface("PersonalOSNative");
+                    healthBridgeAttached = false;
+                }
+                super.onPageStarted(view, url, favicon);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return routeUrl(request.getUrl());
