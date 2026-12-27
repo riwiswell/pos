@@ -193,7 +193,6 @@ export function IntegrationsPage() {
   const [providerStatus, setProviderStatus] = useState<ProviderStatuses>({
     chess:false,strava:false,healthConnect:false,samsungHealth:false,garmin:false,nike:false,adidas:false,googleHealth:false
   });
-  const [providerStatusLoading,setProviderStatusLoading]=useState(true);
   const [healthConnectBusy,setHealthConnectBusy]=useState(false);
   const [adidasBusy,setAdidasBusy]=useState(false);
   const adidasFileInput=useRef<HTMLInputElement>(null);
@@ -222,7 +221,7 @@ export function IntegrationsPage() {
   }, [api, token]);
 
   const loadProviderStatuses = useCallback(async () => {
-    if (!token) { setProviderStatusLoading(false); return; }
+    if (!token) return;
     try {
       const result = await api("/api/integrations/status") as any;
       setProviderStatus({
@@ -241,7 +240,6 @@ export function IntegrationsPage() {
         chess:false,strava:false,healthConnect:false,samsungHealth:false,garmin:false,nike:false,adidas:false,googleHealth:false
       });
     } finally {
-      setProviderStatusLoading(false);
     }
   }, [api, token]);
 
@@ -482,8 +480,8 @@ export function IntegrationsPage() {
             <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, dentro de tu historial de actividades. POS no publica ni modifica entrenamientos en Strava.</p></div>
           </div>
           {loading && <p className="text-sm text-muted-foreground">Consultando la conexión…</p>}
-          {!loading && strava?.needsMigration && <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">La conexión de Strava todavía necesita habilitarse en POS. No tienes que cambiar nada en tu cuenta.</p>}
-          {!loading && strava && !strava.configured && !strava.statusError && !strava.needsMigration && <p className="text-sm text-muted-foreground">Tu cuenta de Strava no está conectada. La opción para autorizarla se habilitará cuando terminemos de preparar la conexión en POS.</p>}
+          {!loading && strava?.needsMigration && <p className="text-sm text-muted-foreground">Falta ejecutar la migración de conexión de Strava en el proyecto Supabase de POS.</p>}
+          {!loading && strava && !strava.configured && !strava.statusError && !strava.needsMigration && <p className="text-sm text-muted-foreground">Para activar el botón Conectar Strava faltan STRAVA_CLIENT_ID y STRAVA_CLIENT_SECRET de una aplicación de desarrollador, además de la clave de cifrado del Worker.</p>}
           {strava?.connected && <div className="space-y-3">
             <p className="text-sm">Cuenta conectada: <strong>{strava.athleteName || "tu cuenta de Strava"}</strong></p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
