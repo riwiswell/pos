@@ -1324,7 +1324,7 @@ async function handleGoogleHealthDisconnect(request:Request,env:Env){
 async function handleIntegrationStatus(request:Request,env:Env){
  if(request.method!=="GET")return json({error:"Método no permitido"},405);
  const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
- const [stravaConnection,healthRows,providerRows,chessResponse]=await Promise.all([
+ const [stravaConnection,healthRows,providerRows,chessResponse,googleHealthConnection]=await Promise.all([
   stravaConfigured(env)?readStravaConnection(env,user.id).catch(()=>null):Promise.resolve(null),
   supabaseFetch(env,"health_connect_connections?user_id=eq."+encodeURIComponent(user.id)+"&select=permission_granted,source_packages,last_seen_at,last_synced_at&limit=1").then(async r=>r.ok?await r.json() as any[]:[]).catch(()=>[]),
   supabaseFetch(env,"sport_activities?user_id=eq."+encodeURIComponent(user.id)+"&select=source_provider&source_provider=not.is.null&limit=1000").then(async r=>r.ok?await r.json() as any[]:[]).catch(()=>[]),
