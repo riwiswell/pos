@@ -59,13 +59,7 @@ class HealthConnectBridge(
             try {
                 val client = healthClientOrNull()
                 val granted = if (client != null) client.permissionController.getGrantedPermissions() else emptySet()
-                val payload = statusPayload(client != null, granted)
-                if (client != null && requiredPermissions.all { granted.contains(it) }) {
-                    payload.put("source_packages", readRecentActivities(client, 90).getJSONArray("source_packages"))
-                } else {
-                    payload.put("source_packages", JSONArray())
-                }
-                send(callbackId, payload)
+                send(callbackId, statusPayload(client != null, granted))
             } catch (error: Exception) {
                 send(callbackId, JSONObject().put("available", false).put("connected", false)
                     .put("error", error.message ?: "No se pudo consultar Health Connect."))
