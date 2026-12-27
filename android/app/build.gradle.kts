@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
 val androidBuildNumber = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2).coerceAtLeast(2)
@@ -16,7 +17,7 @@ val hasReleaseSigning = listOf(
 
 android {
     namespace = "com.riwiswell.personalos"
-    compileSdk = 35
+    compileSdk = 36
 
     flavorDimensions += "distribution"
     productFlavors {
@@ -34,7 +35,7 @@ android {
 
     defaultConfig {
         applicationId = "com.riwiswell.personalos"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = androidBuildNumber
         versionName = "1.0.$androidBuildNumber"
@@ -65,8 +66,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
 }
 
 dependencies {
     implementation("androidx.core:core:1.15.0")
+    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.health.connect:connect-client:1.1.0")
 }
