@@ -721,6 +721,16 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const cardRef=useRef<HTMLElement|null>(null);
   const totalPlayedMinutes=Math.round(minutesPlayed);
   useEffect(()=>setLegacyTotalInput(minutesToHoursInput(totalPlayedMinutes)),[totalPlayedMinutes]);
+
+  const isChess=item.kind==="chess";
+  const isGame=item.kind==="video_game"||item.kind==="game";
+  const isFinished=isGame&&(hasCompletionReward||item.status==="completed"||Number(item.progress)>=100);
+  const steamProgressSource=steamGame?steamAchievementState:secondarySteamGame?secondarySteamAchievementState:undefined;
+  const steamProgressTotal=Math.max(0,Number(steamProgressSource?.data?.total)||0);
+  const steamProgressUnlocked=Math.max(0,Number(steamProgressSource?.data?.unlocked)||0);
+  const hasSteamProgress=Boolean(steamProgressSource?.data?.supported&&steamProgressTotal>0);
+  const steamProgressPercent=hasSteamProgress?Math.round(steamProgressUnlocked/steamProgressTotal*1000)/10:0;
+  const manualStoryProgress=Math.min(100,Math.max(0,Number(item.progress)||0));
   useEffect(()=>{
     if(!isGame||!onLoadSteamAchievements||(!steamGame&&!secondarySteamGame))return;
     const node=cardRef.current;
@@ -740,15 +750,6 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     observer.observe(node);
     return()=>observer.disconnect();
   },[isGame,steamGame?.appid,steamGame?.steamid,secondarySteamGame?.appid,steamAchievementState?.loading,steamAchievementState?.data,steamAchievementState?.error,secondarySteamAchievementState?.loading,secondarySteamAchievementState?.data,secondarySteamAchievementState?.error,onLoadSteamAchievements]);
-  const isChess=item.kind==="chess";
-  const isGame=item.kind==="video_game"||item.kind==="game";
-  const isFinished=isGame&&(hasCompletionReward||item.status==="completed"||Number(item.progress)>=100);
-  const steamProgressSource=steamGame?steamAchievementState:secondarySteamGame?secondarySteamAchievementState:undefined;
-  const steamProgressTotal=Math.max(0,Number(steamProgressSource?.data?.total)||0);
-  const steamProgressUnlocked=Math.max(0,Number(steamProgressSource?.data?.unlocked)||0);
-  const hasSteamProgress=Boolean(steamProgressSource?.data?.supported&&steamProgressTotal>0);
-  const steamProgressPercent=hasSteamProgress?Math.round(steamProgressUnlocked/steamProgressTotal*1000)/10:0;
-  const manualStoryProgress=Math.min(100,Math.max(0,Number(item.progress)||0));
   const completeGame=async()=>{
     if(!isGame||isFinished||!window.confirm("¿Confirmas que terminaste \""+item.title+"\"?"))return;
     setSavingGameCompletion(true);
