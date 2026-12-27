@@ -1102,18 +1102,20 @@ async async function handleIntegrationStatus(request:Request,env:Env){
  ]);
  const health=healthRows[0]||null;
  const healthFresh=Boolean(health?.last_seen_at&&Date.now()-Date.parse(String(health.last_seen_at))<30*24*60*60*1000);
+ const healthActive=Boolean(health?.permission_granted&&healthFresh);
  const packages=new Set(Array.isArray(health?.source_packages)?health.source_packages.map((x:any)=>String(x).toLowerCase()):[]);
  const providers=new Set(providerRows.map((row:any)=>String(row.source_provider||"").toLowerCase()).filter(Boolean));
- const chessConnected=Boolean(chessResponse?.ok);
+ let chessConnected=false;
+ if(chessResponse?.ok){try{const profile=await chessResponse.json() as any;chessConnected=String(profile?.username||"").toLowerCase()==="ricardowiswell";}catch{chessConnected=false;}}
  return json({
   chess:chessConnected,
   strava:Boolean(stravaConfigured(env)&&stravaConnection),
-  healthConnect:Boolean(health?.permission_granted&&healthFresh),
+  healthConnect:healthActive,
   healthConnectLastSeen:health?.last_seen_at||null,
   sourcePackages:[...packages],
-  samsungHealth:packages.has("com.sec.android.app.shealth")||providers.has("samsung_health"),
-  garmin:packages.has("com.garmin.android.apps.connectmobile")||providers.has("garmin"),
-  nike:providers.has("nike"),
+  samsungHealth:healthActive&&(packages.has("com.sec.android.app.shealth")||providers.has("samsung_health")),
+  garmin:healthActive&&(packages.has("com.garmin.android.apps.connectmobile")||providers.has("garmin")),
+  nike:Boolean(stravaConfigured(env)&&stravaConnection&&providers.has("nike")),
   adidas:providers.has("adidas"),
   googleHealth:false
  });
@@ -1155,7 +1157,7 @@ async function handleHealthConnectSync(request:Request,env:Env){
   const date=String(activity?.activity_date||"").slice(0,10);
   const sport=String(activity?.sport_type||"other");
   const duration=Math.trunc(Number(activity?.duration_minutes));
-  if(!provider||!externalId||externalId.length>180||!/^d{4}-d{2}-d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
+  if(!provider||!externalId||externalId.length>180||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
   const allowedSports=new Set(["football","cycling","running","walking","swimming","strength","other"]);
   const timeValue=String(activity?.activity_time||"");
   const time=/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(timeValue)?timeValue:null;
