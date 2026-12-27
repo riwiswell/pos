@@ -540,7 +540,7 @@ export function IntegrationsPage() {
             <Button size="sm" onClick={() => void syncNativeHealthConnect(true)} disabled={healthConnectBusy}><Smartphone className={"mr-1.5 h-4 w-4 " + (healthConnectBusy ? "animate-pulse" : "")}/>{healthConnectBusy ? "Conectando…" : providerStatus.healthConnect ? "Actualizar Health Connect" : "Conectar Health Connect"}</Button>
             <Button size="sm" variant="outline" onClick={() => void syncNativeHealthConnect(false)} disabled={healthConnectBusy}>Comprobar conexión</Button>
           </div>
-          {!((window as any).PersonalOSNative)&&<p className="text-xs text-muted-foreground">Para autorizar esta conexión, abre POS desde la aplicación Personal OS en tu teléfono Android. El navegador del computador no puede solicitar permisos de Health Connect.</p>}
+          {typeof window === "undefined" || !(window as any).PersonalOSNative&&<p className="text-xs text-muted-foreground">Para autorizar esta conexión, abre POS desde la aplicación Personal OS en tu teléfono Android. El navegador del computador no puede solicitar permisos de Health Connect.</p>}
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
