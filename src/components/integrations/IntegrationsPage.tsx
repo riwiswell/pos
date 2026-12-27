@@ -193,7 +193,7 @@ export function IntegrationsPage() {
       </section>
 
       <section className="space-y-3">
-        <div className="flex items-center gap-2"><Gamepad2 className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Ocio y videojuegos</h2><p className="text-xs text-muted-foreground">Bibliotecas, horas de juego, logros y estadísticas.</p></div></div>
+        <div className="flex items-center gap-2"><Gamepad2 className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Entretenimiento y videojuegos</h2><p className="text-xs text-muted-foreground">Bibliotecas, horas de juego, logros y estadísticas.</p></div></div>
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -332,7 +332,7 @@ export function IntegrationsPage() {
           <article className="glass space-y-2 rounded-2xl p-4">
             <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Steam Store</h3>{statusPill("Consulta automática", "good")}</div>
             <p className="text-sm text-muted-foreground">Busca fichas e imágenes oficiales de videojuegos para completar sus portadas.</p>
-            <p className="text-xs text-muted-foreground">Se utiliza en Ocio → Videojuegos. Es distinta de la conexión de biblioteca Steam: no consulta tus horas ni requiere autorizar una cuenta.</p>
+            <p className="text-xs text-muted-foreground">Se utiliza en Entretenimiento → Videojuegos. Es distinta de la conexión de biblioteca Steam: no consulta tus horas ni requiere autorizar una cuenta.</p>
             <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Steam Store <ExternalLink className="h-3 w-3" /></a>
           </article>
         </div>
