@@ -34,6 +34,22 @@ class HealthConnectBridge(
     private val activity: ComponentActivity,
     private val webView: WebView
 ) {
+    @Volatile
+    private var trustedOrigin = false
+
+    fun setTrustedOrigin(trusted: Boolean) {
+        trustedOrigin = trusted
+    }
+
+    private fun rejectUntrustedOrigin(callbackId: String): Boolean {
+        if (trustedOrigin) return false
+        send(callbackId, JSONObject()
+            .put("available", false)
+            .put("connected", false)
+            .put("error", "Por seguridad, Health Connect solo está disponible desde la página oficial de POS."))
+        return true
+    }
+
     private val requiredPermissions = setOf(
         HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     )
@@ -55,6 +71,7 @@ class HealthConnectBridge(
 
     @JavascriptInterface
     fun getStatus(callbackId: String) {
+        if (rejectUntrustedOrigin(callbackId)) return
         activity.lifecycleScope.launch {
             try {
                 val client = healthClientOrNull()
@@ -69,6 +86,7 @@ class HealthConnectBridge(
 
     @JavascriptInterface
     fun connect(callbackId: String) {
+        if (rejectUntrustedOrigin(callbackId)) return
         activity.runOnUiThread {
             try {
                 val availability = HealthConnectClient.getSdkStatus(activity)
@@ -91,6 +109,7 @@ class HealthConnectBridge(
 
     @JavascriptInterface
     fun readActivities(callbackId: String, days: Int) {
+        if (rejectUntrustedOrigin(callbackId)) return
         activity.lifecycleScope.launch {
             try {
                 val client = healthClientOrNull()
