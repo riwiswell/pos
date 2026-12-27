@@ -978,7 +978,6 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           const total=Math.max(0,Number(steamAchievementState.data.total)||achievements.length);
           const unlocked=Math.max(0,Number(steamAchievementState.data.unlocked)||0);
           const pending=Math.max(0,total-unlocked);
-          const percent=total?Math.round(unlocked/total*100):0;
           return total>0?<div className="mt-2 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">{unlocked} de {total} logros desbloqueados</span>
