@@ -1091,7 +1091,7 @@ async function handleStravaDisconnect(request:Request,env:Env){
   return json({disconnected:true,historyPreserved:true});
  }catch(error){return json({error:error instanceof Error?error.message:"No se pudo desconectar Strava."},503);}
 }
-async async function handleIntegrationStatus(request:Request,env:Env){
+async function handleIntegrationStatus(request:Request,env:Env){
  if(request.method!=="GET")return json({error:"Método no permitido"},405);
  const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
  const [stravaConnection,healthRows,providerRows,chessResponse]=await Promise.all([
