@@ -511,7 +511,8 @@ function HomeLearningPoster({ item, kind, posterUrl }: { item:any; kind:"book"|"
     return ()=>{active=false;};
   },[path,item?.id,item?.title,item?.author,kind]);
 
-  const useSteamPoster=kind==="game"&&Boolean(posterUrl)&&(remote||!path);
+  const steamManagedCover=Boolean(path&&/steamstatic\\.com/i.test(path));
+  const useSteamPoster=kind==="game"&&Boolean(posterUrl)&&(!path||steamManagedCover);
   const src=useSteamPoster?posterUrl:storedUrl||suggestedUrl;
   useEffect(()=>setImageFailed(false),[src]);
 
@@ -689,7 +690,8 @@ function CurrentGameCard() {
               {(game.platform || game.genre) && <p className="mt-1 text-[11px] text-violet-200">{[game.platform, game.genre].filter(Boolean).join(" · ")}</p>}
               {(game.goal_description || game.goal_date || game.notes) && <p className="mt-1 line-clamp-2 text-xs text-slate-300">{game.goal_description || game.notes}{game.goal_date ? " · Meta: " + game.goal_date : ""}</p>}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> En curso</span><span className="text-xs tabular-nums text-slate-300">{progressDescription}</span></div>
-              <Progress value={progress} className="mt-2 h-2 bg-white/10" />
+              {(hasSteamAchievementProgress||manualProgress>0)&&<Progress value={progress} className="mt-2 h-2 bg-white/10" />}
+              {currentSteamGame&&steamAchievementsQuery.isLoading&&!hasSteamAchievementProgress&&manualProgress===0&&<p className="mt-2 text-[10px] text-slate-300">Consultando logros en Steam…</p>}
             </div>
           </div>
         ) : <div className="mt-4 rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-sm font-medium text-white">Todavía no has elegido un juego activo</p><p className="mt-1 text-xs text-slate-300">Añade un juego desde la pestaña Videojuegos de Aprendizaje y aparecerá aquí automáticamente.</p></div>}
