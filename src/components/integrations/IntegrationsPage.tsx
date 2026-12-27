@@ -404,21 +404,22 @@ export function IntegrationsPage() {
       <header className="space-y-1">
         <div className="flex items-center gap-2"><Link2 className="h-5 w-5 text-primary" /><h1 className="text-xl font-semibold">Integraciones</h1></div>
         <p className="text-sm text-muted-foreground">Este es el único lugar para revisar y administrar las conexiones externas. Algunas aplicaciones requieren que autorices tu cuenta; otras consultan información pública. Los datos se muestran en el módulo de POS donde los necesitas.</p>
-        <p className="text-xs text-muted-foreground">Aquí puedes comprobar qué servicios están conectados y cuáles todavía no están integrados. POS solo solicita permisos de lectura cuando son necesarios.</p>
+        <p className="text-xs text-muted-foreground">Cada servicio muestra Conectado únicamente después de verificar el permiso o recibir datos de esa fuente.</p>
       </header>
 
       {notice && <p role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm">{notice}</p>}
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
-      <section aria-label="Estado de las conexiones" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Steam</p><div className="mt-1">{statusPill(steamStatusLabel, steam ? "good" : steamLoading ? "muted" : "warning")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Strava</p><div className="mt-1">{statusPill(stravaStatusLabel, strava?.connected ? "good" : strava?.needsMigration || strava?.statusError ? "warning" : "muted")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Chess.com</p><div className="mt-1">{statusPill("Datos públicos", "good")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Health Connect</p><div className="mt-1">{statusPill("En preparación", "warning")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Samsung Health</p><div className="mt-1">{statusPill("En preparación", "warning")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Garmin / Nike</p><div className="mt-1">{statusPill("No integrados", "muted")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">adidas Running</p><div className="mt-1">{statusPill("Importación pendiente", "muted")}</div></div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Google Health</p><div className="mt-1">{statusPill("No conectado", "muted")}</div></div>
+      <section aria-label="Estado de las conexiones" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Steam</p><div className="mt-1">{statusPill(statusText(steamConnected), steamConnected ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Strava</p><div className="mt-1">{statusPill(statusText(stravaConnected), stravaConnected ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Chess.com</p><div className="mt-1">{statusPill(statusText(providerStatus.chess), providerStatus.chess ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Health Connect</p><div className="mt-1">{statusPill(statusText(providerStatus.healthConnect), providerStatus.healthConnect ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Samsung Health</p><div className="mt-1">{statusPill(statusText(providerStatus.samsungHealth), providerStatus.samsungHealth ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Garmin Connect</p><div className="mt-1">{statusPill(statusText(providerStatus.garmin), providerStatus.garmin ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Nike Run Club</p><div className="mt-1">{statusPill(statusText(providerStatus.nike), providerStatus.nike ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">adidas Running</p><div className="mt-1">{statusPill(statusText(providerStatus.adidas), providerStatus.adidas ? "good" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Google Health</p><div className="mt-1">{statusPill(statusText(providerStatus.googleHealth), providerStatus.googleHealth ? "good" : "muted")}</div></div>
       </section>
 
       <section className="space-y-3">
@@ -429,7 +430,7 @@ export function IntegrationsPage() {
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-[#66c0f4]"><Gamepad2 className="h-6 w-6" /></span>
               <div><h3 className="font-semibold">Steam</h3><p className="text-xs text-muted-foreground">Biblioteca, horas de juego y logros</p></div>
             </div>
-            {statusPill(steamStatusLabel, steam ? "good" : steamLoading ? "muted" : "warning")}
+            {statusPill(statusText(steamConnected), steamConnected ? "good" : "muted")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta los juegos de tu perfil, las horas registradas, la última actividad y los logros que Steam permite mostrar.</p></div>
@@ -457,7 +458,7 @@ export function IntegrationsPage() {
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-500"><Activity className="h-6 w-6" /></span>
               <div><h3 className="font-semibold">Chess.com</h3><p className="text-xs text-muted-foreground">API pública de perfiles y partidas</p></div>
             </div>
-            {statusPill("Datos públicos", "good")}
+            {statusPill(statusText(providerStatus.chess), providerStatus.chess ? "good" : "muted")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta el perfil público de ajedrez, las clasificaciones por modalidad, las estadísticas y las partidas recientes.</p></div>
@@ -472,7 +473,7 @@ export function IntegrationsPage() {
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Strava</h3><p className="text-xs text-muted-foreground">Entrenamientos de tu cuenta de Strava</p></div></div>
-            {statusPill(stravaStatusLabel, strava?.connected ? "good" : strava?.needsMigration || strava?.statusError ? "warning" : "muted")}
+            {statusPill(statusText(stravaConnected), stravaConnected ? "good" : "muted")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Importa tus entrenamientos de carrera, ciclismo, caminata y otros deportes, con su fecha, duración, distancia y demás datos disponibles.</p></div>
@@ -501,20 +502,20 @@ export function IntegrationsPage() {
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-500/10 text-slate-500"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Garmin Connect</h3><p className="text-xs text-muted-foreground">Actividad y métricas del reloj</p></div></div>{statusPill("No integrado", "muted")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-500/10 text-slate-500"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Garmin Connect</h3><p className="text-xs text-muted-foreground">Actividad y métricas del reloj</p></div></div>{statusPill(statusText(providerStatus.garmin), providerStatus.garmin ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Comparte actividades deportivas y, según el dispositivo y los permisos, métricas como pasos, frecuencia cardíaca, sueño y calorías.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">Los entrenamientos se mostrarían en Deportes y las métricas de bienestar en Salud.</p></div></div>
           <p className="text-sm text-muted-foreground">Garmin Connect puede compartir datos seleccionados —como pasos, distancia, frecuencia cardíaca y sueño— con Health Connect en Android 14 o superior. Es una transferencia en un solo sentido. Para consultar más detalles de actividades también existe su API para desarrolladores; POS aún no está conectado por ninguna de estas vías.</p>
           <a href="https://developer.garmin.com/gc-developer-program/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Conocer el programa de Garmin <ExternalLink className="h-3 w-3" /></a>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-rose-500/10 text-rose-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Nike Run Club</h3><p className="text-xs text-muted-foreground">Registro de carreras y recorridos</p></div></div>{statusPill("No integrado", "muted")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-rose-500/10 text-rose-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Nike Run Club</h3><p className="text-xs text-muted-foreground">Registro de carreras y recorridos</p></div></div>{statusPill(statusText(providerStatus.nike), providerStatus.nike ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Registra tus carreras, distancia, duración, ritmo y recorridos GPS desde la aplicación de Nike.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, junto a las actividades de otras plataformas.</p></div></div>
           <p className="text-sm text-muted-foreground">En Android, Nike Run Club indica que puede sincronizar entrenamientos y frecuencia cardíaca con Google Fit. Google Fit, a su vez, puede compartir datos compatibles con Health Connect. POS aún no importa estas sesiones; la idea es recibirlas mediante la conexión común cuando esté habilitada. No necesitas compartir tu contraseña de Nike.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">adidas Running</h3><p className="text-xs text-muted-foreground">Historial deportivo de adidas / Runtastic</p></div></div>{statusPill("No integrado", "muted")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">adidas Running</h3><p className="text-xs text-muted-foreground">Historial deportivo de adidas / Runtastic</p></div></div>{statusPill(statusText(providerStatus.adidas), providerStatus.adidas ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Guarda carreras y otras sesiones deportivas, con distancia, duración, velocidad, frecuencia cardíaca y recorridos GPS cuando están disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, integradas en tu historial de actividades.</p></div></div>
           <p className="text-sm text-muted-foreground">POS todavía no importa automáticamente tus entrenamientos de adidas Running. Puedes exportar el historial desde tu cuenta; la importación de esos archivos aún no está disponible.</p>
           <a href="https://www.adidas.es/ayuda/adidas-runtastic/exportando-datos-cuenta" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Cómo exportar tus datos de adidas Running <ExternalLink className="h-3 w-3" /></a>
@@ -524,19 +525,19 @@ export function IntegrationsPage() {
       <section className="space-y-3">
         <div className="flex items-center gap-2"><HeartPulse className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Salud y dispositivos</h2><p className="text-xs text-muted-foreground">Sueño, pasos, frecuencia cardíaca, actividad y otros indicadores.</p></div></div>
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10 text-primary"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Samsung Health / Galaxy Watch</h3><p className="text-xs text-muted-foreground">Datos de salud registrados por el teléfono y el reloj</p></div></div>{statusPill("En preparación", "warning")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10 text-primary"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Samsung Health / Galaxy Watch</h3><p className="text-xs text-muted-foreground">Datos de salud registrados por el teléfono y el reloj</p></div></div>{statusPill(statusText(providerStatus.samsungHealth), providerStatus.samsungHealth ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Reúne los registros que Samsung Health recibe de tu Galaxy Watch, como pasos, entrenamientos, sueño y frecuencia cardíaca, según lo que elijas compartir.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">Los entrenamientos en Deportes y las demás métricas compatibles en Salud.</p></div></div>
           <p className="text-sm text-muted-foreground">Samsung Health puede compartir con Health Connect registros compatibles del Galaxy Watch, como pasos, sesiones de ejercicio, frecuencia cardíaca y sueño. POS está preparando una única conexión a Health Connect para recibir esos datos junto con los de otras aplicaciones compatibles. No necesitas cambiar nada por ahora.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600"><Smartphone className="h-6 w-6" /></span><div><h3 className="font-semibold">Health Connect (Android)</h3><p className="text-xs text-muted-foreground">Centro común de datos de salud del teléfono</p></div></div>{statusPill("En preparación", "warning")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600"><Smartphone className="h-6 w-6" /></span><div><h3 className="font-semibold">Health Connect (Android)</h3><p className="text-xs text-muted-foreground">Centro común de datos de salud del teléfono</p></div></div>{statusPill(statusText(providerStatus.healthConnect), providerStatus.healthConnect ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Reúne información que otras aplicaciones compatibles guardan en Android: pasos, ejercicios, sueño, nutrición, medidas corporales y signos vitales.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Salud y Deportes, según el tipo de registro que cada aplicación comparta.</p></div></div>
           <p className="text-sm text-muted-foreground">Health Connect funciona como un punto común: reúne datos de las aplicaciones que los comparten. Samsung Health puede enviar registros del Galaxy Watch; Garmin Connect puede compartir datos compatibles en Android 14 o superior; y Google Fit también puede sincronizar datos con este centro. No todas las marcas o aplicaciones comparten la misma información. POS prepara una sola conexión para leer los registros que autorices.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill("No integrado", "muted")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill(statusText(providerStatus.googleHealth), providerStatus.googleHealth ? "good" : "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Permite compartir registros compatibles de dispositivos Fitbit y Google Pixel Watch, como actividad, pasos, sueño y otras métricas disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Salud y Deportes, sin mezclar los datos de tus distintas fuentes.</p></div></div>
           <p className="text-sm text-muted-foreground">Esta conexión todavía no está habilitada en POS. Cuando esté disponible, podrás autorizar qué datos de Fitbit o Pixel Watch quieres compartir.</p>
           <a href="https://developers.google.com/health/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Información oficial de Google Health <ExternalLink className="h-3 w-3" /></a>
