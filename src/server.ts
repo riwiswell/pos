@@ -1328,7 +1328,8 @@ async function handleIntegrationStatus(request:Request,env:Env){
   stravaConfigured(env)?readStravaConnection(env,user.id).catch(()=>null):Promise.resolve(null),
   supabaseFetch(env,"health_connect_connections?user_id=eq."+encodeURIComponent(user.id)+"&select=permission_granted,source_packages,last_seen_at,last_synced_at&limit=1").then(async r=>r.ok?await r.json() as any[]:[]).catch(()=>[]),
   supabaseFetch(env,"sport_activities?user_id=eq."+encodeURIComponent(user.id)+"&select=source_provider&source_provider=not.is.null&limit=1000").then(async r=>r.ok?await r.json() as any[]:[]).catch(()=>[]),
-  fetch("https://api.chess.com/pub/player/ricardowiswell",{headers:{Accept:"application/json","User-Agent":"POS-Personal-OS/1.0 (contact: riwiswell@gmail.com)"},signal:AbortSignal.timeout(8000)}).catch(()=>null)
+  fetch("https://api.chess.com/pub/player/ricardowiswell",{headers:{Accept:"application/json","User-Agent":"POS-Personal-OS/1.0 (contact: riwiswell@gmail.com)"},signal:AbortSignal.timeout(8000)}).catch(()=>null),
+  googleHealthConfigured(env)?readGoogleHealthConnection(env,user.id).catch(()=>null):Promise.resolve(null)
  ]);
  const health=healthRows[0]||null;
  const healthFresh=Boolean(health?.last_seen_at&&Number.isFinite(Date.parse(String(health.last_seen_at)))&&Date.now()-Date.parse(String(health.last_seen_at))<30*24*60*60*1000);
@@ -1337,6 +1338,10 @@ async function handleIntegrationStatus(request:Request,env:Env){
  const providers=new Set(providerRows.map((row:any)=>String(row.source_provider||"").toLowerCase()).filter(Boolean));
  let chessConnected=false;
  if(chessResponse?.ok){try{const profile=await chessResponse.json() as any;chessConnected=String(profile?.username||"").toLowerCase()==="ricardowiswell";}catch{chessConnected=false;}}
+ let googleHealthConnected=false;
+ if(googleHealthConnection&&googleHealthConfigured(env)){
+  try{const token=await ensureGoogleHealthAccessToken(env,googleHealthConnection);googleHealthConnected=(await verifyGoogleHealthIdentity(token)).linked;}catch{googleHealthConnected=false;}
+ }
  return json({
   chess:chessConnected,
   strava:Boolean(stravaConfigured(env)&&stravaConnection),
@@ -1347,7 +1352,7 @@ async function handleIntegrationStatus(request:Request,env:Env){
   garmin:healthActive&&(packages.has("com.garmin.android.apps.connectmobile")||providers.has("garmin")),
   nike:Boolean(stravaConfigured(env)&&stravaConnection&&providers.has("nike")),
   adidas:providers.has("adidas"),
-  googleHealth:false
+  googleHealth:googleHealthConnected
  });
 }
 function healthProviderFromPackage(value:string):string|null{
@@ -1445,6 +1450,11 @@ async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|
  if(url.pathname==="/api/strava/disconnect")return handleStravaDisconnect(request,env);
  if(url.pathname==="/api/integrations/status")return handleIntegrationStatus(request,env);
  if(url.pathname==="/api/health-connect/status")return handleHealthConnectStatus(request,env);
+ if(url.pathname==="/api/google-health/connect")return handleGoogleHealthConnect(request,env);
+ if(url.pathname==="/api/google-health/callback")return handleGoogleHealthCallback(request,env);
+ if(url.pathname==="/api/google-health/status")return handleGoogleHealthStatus(request,env);
+ if(url.pathname==="/api/google-health/sync")return handleGoogleHealthSync(request,env);
+ if(url.pathname==="/api/google-health/disconnect")return handleGoogleHealthDisconnect(request,env);
  if(url.pathname==="/api/health-connect/sync")return handleHealthConnectSync(request,env);
  if(url.pathname==="/api/adidas/import")return handleAdidasImport(request,env);
  if(url.pathname==="/api/learning-cover-image")return handleLearningCoverImage(request,ctx);
