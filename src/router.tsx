@@ -107,7 +107,8 @@ export const getRouter = () => {
     defaultOptions: {
       queries: {
         // Reuse cached data briefly; existing results stay visible during background refetches.
-        staleTime: 90_000,
+        staleTime: 5 * 60_000,
+        gcTime: 30 * 60_000,
         retry: 1,
         refetchOnWindowFocus: false,
       },
