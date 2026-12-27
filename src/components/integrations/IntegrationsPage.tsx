@@ -97,7 +97,7 @@ export function IntegrationsPage() {
       setSteam(result);
       queryClient.setQueryData(["steam", "library", userId], result);
       if (announce) {
-        setNotice("Steam respondió correctamente. Al abrir Ocio, POS aplicará los datos recibidos a tu biblioteca y actualizará los tiempos oficiales.");
+        setNotice("Steam respondió correctamente. Al abrir Entretenimiento, POS aplicará los datos recibidos a tu biblioteca y actualizará los tiempos oficiales.");
       }
     } catch {
       setSteam(null);
@@ -234,7 +234,7 @@ export function IntegrationsPage() {
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta el perfil público de ajedrez, las clasificaciones por modalidad, las estadísticas y las partidas recientes.</p></div>
             <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Entretenimiento → Ajedrez. No requiere que compartas tu contraseña: utiliza la información que Chess.com hace pública en el perfil.</p></div>
           </div>
-          <a href="/ocio" className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4">Abrir Ajedrez en Ocio <ExternalLink className="h-3.5 w-3.5" /></a>
+          <a href="/ocio" className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4">Abrir Ajedrez en Entretenimiento <ExternalLink className="h-3.5 w-3.5" /></a>
         </article>
       </section>
 
