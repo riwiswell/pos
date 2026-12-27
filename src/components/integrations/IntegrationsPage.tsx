@@ -592,7 +592,7 @@ export function IntegrationsPage() {
               ? <><Button size="sm" onClick={() => void syncGoogleHealth()} disabled={googleHealthBusy}>{googleHealthBusy?"Sincronizando…":"Sincronizar entrenamientos"}</Button><Button size="sm" variant="outline" onClick={() => void disconnectGoogleHealth()} disabled={googleHealthBusy}>Desconectar</Button></>
               : <Button size="sm" onClick={() => void connectGoogleHealth()} disabled={googleHealthBusy}>{googleHealthBusy?"Abriendo Google…":"Conectar Google Health"}</Button>}
           </div>
-          <p className="text-xs text-muted-foreground">Requiere un proyecto Google Cloud con Google Health API habilitada, OAuth Client ID/Secret y URI de redirección autorizada. El consentimiento debe estar como External y tu cuenta personal agregada a Test users mientras la app esté en pruebas.</p>
+          <p className="text-xs text-muted-foreground">Para habilitar la conexión agrega en Cloudflare los secretos GOOGLE_HEALTH_CLIENT_ID, GOOGLE_HEALTH_CLIENT_SECRET y GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY. En Google Cloud habilita Google Health API y registra como URI de redirección autorizada: https://pos.riwiswell.workers.dev/api/google-health/callback. El consentimiento debe ser External y tu cuenta personal debe estar en Test users mientras la app esté en pruebas.</p>
           <a href="https://developers.google.com/health/setup" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Configurar Google Health y OAuth <ExternalLink className="h-3 w-3" /></a>
         </article>
       </section>
