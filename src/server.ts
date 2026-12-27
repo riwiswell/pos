@@ -1206,7 +1206,7 @@ async function handleAdidasImport(request:Request,env:Env){
  if(!saved.ok)return json({error:"No se pudieron importar las actividades de adidas. Comprueba que ejecutaste la migración de integraciones."},503);
  return json({imported:rows.length,provider:"adidas"});
 }
-function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
+async function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
  const url=new URL(request.url);
  if(url.pathname==="/api/strava/connect")return handleStravaConnect(request,env);
  if(url.pathname==="/api/strava/callback")return handleStravaCallback(request,env);
