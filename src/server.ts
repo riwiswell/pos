@@ -1157,7 +1157,7 @@ async function handleHealthConnectSync(request:Request,env:Env){
   const date=String(activity?.activity_date||"").slice(0,10);
   const sport=String(activity?.sport_type||"other");
   const duration=Math.trunc(Number(activity?.duration_minutes));
-  if(!provider||!externalId||externalId.length>180||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
+  if(!provider||!externalId||externalId.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
   const allowedSports=new Set(["football","cycling","running","walking","swimming","strength","other"]);
   const timeValue=String(activity?.activity_time||"");
   const time=/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(timeValue)?timeValue:null;
@@ -1186,7 +1186,7 @@ async function handleAdidasImport(request:Request,env:Env){
   const id=String(item?.id||"").trim();
   const date=String(item?.activity_date||"").slice(0,10);
   const duration=Number(item?.duration_minutes);
-  if(!id||id.length>180||!/^d{4}-d{2}-d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
+  if(!id||id.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
   const activityTime=String(item?.activity_time||"");
   const time=/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(activityTime)?activityTime:null;
   const distance=Number(item?.distance_km);
