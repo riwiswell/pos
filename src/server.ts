@@ -1172,6 +1172,38 @@ async function handleHealthConnectSync(request:Request,env:Env){
  }
  return json({connected:permissionGranted,received:incoming.length,imported:rows.length,sourcePackages:[...new Set(packageList)],lastSyncedAt:connection.last_synced_at});
 }
+async function handleAdidasImport(request:Request,env:Env){
+ if(request.method!=="POST")return json({error:"Método no permitido"},405);
+ const user=await userFromBearer(request,env);if(!user)return json({error:"Tu sesión de POS no es válida. Inicia sesión de nuevo."},401);
+ let body:any;try{body=await request.json()}catch{return json({error:"JSON no válido"},400)}
+ const incoming=Array.isArray(body?.activities)?body.activities.slice(0,500):[];
+ if(!incoming.length)return json({error:"El archivo no contiene actividades válidas para importar."},400);
+ const allowedSports=new Set(["football","cycling","running","walking","swimming","strength","other"]);
+ const rows:any[]=[];
+ for(const item of incoming){
+  const id=String(item?.id||"").trim();
+  const date=String(item?.activity_date||"").slice(0,10);
+  const duration=Number(item?.duration_minutes);
+  if(!id||id.length>180||!/^d{4}-d{2}-d{2}$/.test(date)||!Number.isFinite(duration)||duration<0||duration>1440)continue;
+  const activityTime=String(item?.activity_time||"");
+  const time=/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(activityTime)?activityTime:null;
+  const distance=Number(item?.distance_km);
+  rows.push({
+   user_id:user.id,activity_date:date,activity_time:time,
+   sport_type:allowedSports.has(String(item?.sport_type))?String(item.sport_type):"other",
+   activity_name:String(item?.activity_name||"Actividad adidas Running").slice(0,160),
+   duration_minutes:Math.round(duration),
+   distance_km:Number.isFinite(distance)&&distance>=0?Math.round(distance*100)/100:null,
+   calories_kcal:Number.isFinite(Number(item?.calories_kcal))&&Number(item.calories_kcal)>=0?Math.round(Number(item.calories_kcal)):null,
+   notes:"Importado desde una exportación de adidas Running.",source:"file_import",source_provider:"adidas",
+   source_record_id:"adidas:"+id
+  });
+ }
+ if(!rows.length)return json({error:"No se encontraron sesiones con fecha y duración válidas."},400);
+ const saved=await supabaseFetch(env,"sport_activities?on_conflict=user_id%2Csource_record_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
+ if(!saved.ok)return json({error:"No se pudieron importar las actividades de adidas. Comprueba que ejecutaste la migración de integraciones."},503);
+ return json({imported:rows.length,provider:"adidas"});
+}
 function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
  const url=new URL(request.url);
  if(url.pathname==="/api/strava/connect")return handleStravaConnect(request,env);
@@ -1182,6 +1214,7 @@ function handleApi(request:Request,env:Env,ctx?:unknown):Promise<Response|null>{
  if(url.pathname==="/api/integrations/status")return handleIntegrationStatus(request,env);
  if(url.pathname==="/api/health-connect/status")return handleHealthConnectStatus(request,env);
  if(url.pathname==="/api/health-connect/sync")return handleHealthConnectSync(request,env);
+ if(url.pathname==="/api/adidas/import")return handleAdidasImport(request,env);
  if(url.pathname==="/api/learning-cover-image")return handleLearningCoverImage(request,ctx);
  if(url.pathname==="/api/learning-cover")return handleLearningCover(request);
  if(url.pathname==="/api/steam/library")return handleSteamLibrary(request,env);
