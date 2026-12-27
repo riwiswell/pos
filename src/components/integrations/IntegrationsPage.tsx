@@ -23,6 +23,7 @@ type StravaStatus = {
   needsMigration?: boolean;
   nextPage?: number;
   summary?: { activities?: number; rideKm?: number; walkMinutes?: number };
+  statusError?: boolean;
 };
 
 type SteamStatus = {
@@ -80,7 +81,8 @@ export function IntegrationsPage() {
     try {
       setStrava(await api("/api/strava/status") as StravaStatus);
     } catch {
-      setError("No se pudo consultar el estado de Strava. Comprueba tu conexión e inténtalo de nuevo.");
+      setStrava({ configured: false, connected: false, statusError: true });
+      setError("No se pudo comprobar el estado de Strava. Puedes volver a intentarlo desde esta pantalla.");
     } finally {
       setLoading(false);
     }
@@ -137,7 +139,7 @@ export function IntegrationsPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await api("/api/strava/sync", "POST", { year: "all", force: true });
-      setStrava((current) => current ? { ...current, connected: true, summary: result.summary, nextPage: result.nextPage, lastSyncedAt: result.summary?.lastSyncedAt || new Date().toISOString() } : current);
+      setStrava((current) => current ? { ...current, connected: true, statusError: false, summary: result.summary, nextPage: result.nextPage, lastSyncedAt: result.summary?.lastSyncedAt || new Date().toISOString() } : current);
       setNotice((result.imported ?? 0) + " actividades procesadas y actualizadas en Deportes." + (result.continuationRequired ? " Puedes continuar para importar el siguiente grupo de actividades." : " El historial disponible quedó sincronizado."));
     } catch {
       setError("No se pudo importar el historial de Strava. Inténtalo de nuevo.");
@@ -159,24 +161,36 @@ export function IntegrationsPage() {
     ? new Date(value).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
     : "Aún no sincronizado";
 
-  const stravaStatusLabel = loading ? "Consultando…" : strava?.connected
+  const stravaStatusLabel = loading ? "Comprobando…" : strava?.connected
     ? "Conectado"
-    : strava?.needsMigration
-      ? "En preparación"
-      : strava?.configured
-        ? "Sin conectar"
-        : "Aún no disponible";
+    : strava?.statusError
+      ? "No se pudo verificar"
+      : strava?.needsMigration
+        ? "En preparación"
+        : "No conectado";
+  const steamStatusLabel = steamLoading ? "Comprobando…" : steam ? "Conectado" : "No se pudo verificar";
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-20">
       <header className="space-y-1">
         <div className="flex items-center gap-2"><Link2 className="h-5 w-5 text-primary" /><h1 className="text-xl font-semibold">Integraciones</h1></div>
         <p className="text-sm text-muted-foreground">Este es el único lugar para revisar y administrar las conexiones externas. Algunas aplicaciones requieren que autorices tu cuenta; otras consultan información pública. Los datos se muestran en el módulo de POS donde los necesitas.</p>
-        <p className="text-xs text-muted-foreground">POS solo solicita los permisos necesarios para leer los datos que elijas compartir. No publica cambios en tus cuentas externas.</p>
+        <p className="text-xs text-muted-foreground">Aquí puedes comprobar qué servicios están conectados y cuáles todavía no están integrados. POS solo solicita permisos de lectura cuando son necesarios.</p>
       </header>
 
       {notice && <p role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm">{notice}</p>}
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+
+      <section aria-label="Estado de las conexiones" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Steam</p><div className="mt-1">{statusPill(steamStatusLabel, steam ? "good" : steamLoading ? "muted" : "warning")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Strava</p><div className="mt-1">{statusPill(stravaStatusLabel, strava?.connected ? "good" : strava?.needsMigration ? "warning" : "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Chess.com</p><div className="mt-1">{statusPill("Datos públicos", "good")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Health Connect</p><div className="mt-1">{statusPill("En preparación", "warning")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Samsung Health</p><div className="mt-1">{statusPill("En preparación", "warning")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Garmin / Nike</p><div className="mt-1">{statusPill("No integrados", "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">adidas Running</p><div className="mt-1">{statusPill("Importación pendiente", "muted")}</div></div>
+        <div className="rounded-xl border border-border/70 bg-card/70 p-2.5"><p className="text-xs font-medium">Google Health</p><div className="mt-1">{statusPill("No conectado", "muted")}</div></div>
+      </section>
 
       <section className="space-y-3">
         <div className="flex items-center gap-2"><Gamepad2 className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Ocio y videojuegos</h2><p className="text-xs text-muted-foreground">Bibliotecas, horas de juego, logros y estadísticas.</p></div></div>
@@ -184,13 +198,13 @@ export function IntegrationsPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66c0f4]/15 text-[#66c0f4]"><Gamepad2 className="h-6 w-6" /></span>
-              <div><h3 className="font-semibold">Steam</h3><p className="text-xs text-muted-foreground">Steam Web API · consulta de biblioteca y progreso</p></div>
+              <div><h3 className="font-semibold">Steam</h3><p className="text-xs text-muted-foreground">Biblioteca, horas de juego y logros</p></div>
             </div>
-            {steamLoading ? statusPill("Comprobando…") : steam ? statusPill("Fuente disponible", "good") : statusPill("No se pudo comprobar", "warning")}
+            {statusPill(steamStatusLabel, steam ? "good" : steamLoading ? "muted" : "warning")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta los juegos de tu perfil, las horas registradas, la última actividad y los logros que Steam permite mostrar.</p></div>
-            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Ocio → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS. También puedes agregar juegos seleccionados de una biblioteca familiar desde Ocio. No necesitas compartir tu contraseña: el perfil y los detalles de juegos deben estar visibles para poder consultarlos.</p></div>
+            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Entretenimiento → Videojuegos. Steam es la fuente principal de las horas; tus notas, objetivos y sesiones complementarias permanecen en POS. También puedes agregar juegos seleccionados de una biblioteca familiar desde Ocio. No necesitas compartir tu contraseña: el perfil y los detalles de juegos deben estar visibles para poder consultarlos.</p></div>
           </div>
           {steam && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">Juegos recibidos</p><p className="text-lg font-semibold tabular-nums">{Number(steam.game_count || steam.games?.length || 0).toLocaleString("es-CO")}</p></div>
@@ -214,11 +228,11 @@ export function IntegrationsPage() {
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-500"><Activity className="h-6 w-6" /></span>
               <div><h3 className="font-semibold">Chess.com</h3><p className="text-xs text-muted-foreground">API pública de perfiles y partidas</p></div>
             </div>
-            {statusPill("Fuente pública", "good")}
+            {statusPill("Datos públicos", "good")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Consulta el perfil público de ajedrez, las clasificaciones por modalidad, las estadísticas y las partidas recientes.</p></div>
-            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Ocio → Ajedrez. No requiere que compartas tu contraseña: utiliza la información que Chess.com hace pública en el perfil.</p></div>
+            <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Entretenimiento → Ajedrez. No requiere que compartas tu contraseña: utiliza la información que Chess.com hace pública en el perfil.</p></div>
           </div>
           <a href="/ocio" className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4">Abrir Ajedrez en Ocio <ExternalLink className="h-3.5 w-3.5" /></a>
         </article>
@@ -228,16 +242,16 @@ export function IntegrationsPage() {
         <div className="flex items-center gap-2"><Activity className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Deporte y actividad física</h2><p className="text-xs text-muted-foreground">Entrenamientos, recorridos, distancias, ritmos y métricas deportivas.</p></div></div>
         <article className="glass space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Strava</h3><p className="text-xs text-muted-foreground">Strava API · autorización de lectura</p></div></div>
-            {strava?.connected ? statusPill(stravaStatusLabel, "good") : statusPill(stravaStatusLabel, strava?.needsMigration ? "warning" : "muted")}
+            <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Strava</h3><p className="text-xs text-muted-foreground">Entrenamientos de tu cuenta de Strava</p></div></div>
+            {statusPill(stravaStatusLabel, strava?.connected ? "good" : strava?.needsMigration || strava?.statusError ? "warning" : "muted")}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Importa tus entrenamientos de carrera, ciclismo, caminata y otros deportes, con su fecha, duración, distancia y demás datos disponibles.</p></div>
             <div><p className="text-xs font-semibold">¿Dónde aparecen?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, dentro de tu historial de actividades. POS no publica ni modifica entrenamientos en Strava.</p></div>
           </div>
           {loading && <p className="text-sm text-muted-foreground">Consultando la conexión…</p>}
-          {!loading && strava?.needsMigration && <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">La conexión de Strava está en preparación. Todavía no puedes autorizar tu cuenta desde POS.</p>}
-          {!loading && strava && !strava.configured && <p className="text-sm text-muted-foreground">Strava todavía no está habilitado para conectarse con POS. No necesitas hacer ningún cambio en tu cuenta.</p>}
+          {!loading && strava?.needsMigration && <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">La conexión de Strava todavía necesita habilitarse en POS. No tienes que cambiar nada en tu cuenta.</p>}
+          {!loading && strava && !strava.configured && !strava.statusError && !strava.needsMigration && <p className="text-sm text-muted-foreground">Tu cuenta de Strava no está conectada. La opción para autorizarla se habilitará cuando terminemos de preparar la conexión en POS.</p>}
           {strava?.connected && <div className="space-y-3">
             <p className="text-sm">Cuenta conectada: <strong>{strava.athleteName || "tu cuenta de Strava"}</strong></p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -247,33 +261,33 @@ export function IntegrationsPage() {
             </div>
             <p className="text-xs text-muted-foreground">Última sincronización: {formatDate(strava.lastSyncedAt)}</p>
           </div>}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {strava?.connected ? <>
               <Button size="sm" onClick={() => void syncStrava()} disabled={busy}><RefreshCw className={"mr-1.5 h-4 w-4 " + (busy ? "animate-spin" : "")} />{busy ? "Sincronizando…" : strava.nextPage && strava.nextPage > 1 ? "Continuar historial" : "Sincronizar actividades"}</Button>
               <Button size="sm" variant="outline" onClick={() => { if (window.confirm("¿Desconectar Strava? Las actividades ya importadas permanecerán en Deportes.")) void disconnectStrava(); }} disabled={busy}>Desconectar</Button>
-            </> : <Button size="sm" onClick={() => void connectStrava()} disabled={busy || loading || !strava?.configured || Boolean(strava?.needsMigration)}><ExternalLink className="mr-1.5 h-4 w-4" />{strava?.configured && !strava?.needsMigration ? "Conectar Strava" : "Conexión no disponible"}</Button>}
-            <Button size="sm" variant="ghost" onClick={() => void loadStatus()} disabled={loading || busy}><RefreshCw className="mr-1.5 h-4 w-4" />Actualizar estado</Button>
+            </> : strava?.configured && !strava?.needsMigration && !strava?.statusError ? <Button size="sm" onClick={() => void connectStrava()} disabled={busy || loading}><ExternalLink className="mr-1.5 h-4 w-4" />Conectar Strava</Button> : <span className="text-xs text-muted-foreground">{strava?.statusError ? "Estado pendiente de revisión" : "Conexión todavía no habilitada"}</span>}
+            <Button size="sm" variant="outline" onClick={() => void loadStatus()} disabled={loading || busy}><RefreshCw className="mr-1.5 h-4 w-4" />{loading ? "Comprobando…" : "Actualizar estado"}</Button>
           </div>
-          <p className="text-xs text-muted-foreground">Al conectar, puedes autorizar solo la lectura de tus actividades. Al desconectar, POS conserva el historial que ya importaste.</p>
+          <p className="text-xs text-muted-foreground">Cuando esté conectado, puedes importar tus actividades. Al desconectarlo, el historial ya importado se conserva en Deportes.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-500/10 text-slate-500"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Garmin Connect</h3><p className="text-xs text-muted-foreground">Garmin Activity API y Health API</p></div></div>{statusPill("Aún no disponible")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-500/10 text-slate-500"><Watch className="h-6 w-6" /></span><div><h3 className="font-semibold">Garmin Connect</h3><p className="text-xs text-muted-foreground">Actividad y métricas del reloj</p></div></div>{statusPill("No integrado", "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Comparte actividades deportivas y, según el dispositivo y los permisos, métricas como pasos, frecuencia cardíaca, sueño y calorías.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">Los entrenamientos se mostrarían en Deportes y las métricas de bienestar en Salud.</p></div></div>
           <p className="text-sm text-muted-foreground">Garmin Connect puede compartir datos seleccionados —como pasos, distancia, frecuencia cardíaca y sueño— con Health Connect en Android 14 o superior. Es una transferencia en un solo sentido. Para consultar más detalles de actividades también existe su API para desarrolladores; POS aún no está conectado por ninguna de estas vías.</p>
           <a href="https://developer.garmin.com/gc-developer-program/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Conocer el programa de Garmin <ExternalLink className="h-3 w-3" /></a>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-rose-500/10 text-rose-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Nike Run Club</h3><p className="text-xs text-muted-foreground">Registro de carreras y recorridos</p></div></div>{statusPill("Sin conexión en POS")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-rose-500/10 text-rose-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">Nike Run Club</h3><p className="text-xs text-muted-foreground">Registro de carreras y recorridos</p></div></div>{statusPill("No integrado", "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Registra tus carreras, distancia, duración, ritmo y recorridos GPS desde la aplicación de Nike.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, junto a las actividades de otras plataformas.</p></div></div>
           <p className="text-sm text-muted-foreground">En Android, Nike Run Club indica que puede sincronizar entrenamientos y frecuencia cardíaca con Google Fit. Google Fit, a su vez, puede compartir datos compatibles con Health Connect. POS aún no importa estas sesiones; la idea es recibirlas mediante la conexión común cuando esté habilitada. No necesitas compartir tu contraseña de Nike.</p>
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">adidas Running</h3><p className="text-xs text-muted-foreground">Historial deportivo de adidas / Runtastic</p></div></div>{statusPill("Sin sincronización automática", "warning")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Activity className="h-6 w-6" /></span><div><h3 className="font-semibold">adidas Running</h3><p className="text-xs text-muted-foreground">Historial deportivo de adidas / Runtastic</p></div></div>{statusPill("No integrado", "muted")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Guarda carreras y otras sesiones deportivas, con distancia, duración, velocidad, frecuencia cardíaca y recorridos GPS cuando están disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Deportes, integradas en tu historial de actividades.</p></div></div>
-          <p className="text-sm text-muted-foreground">La sincronización automática mediante una API externa no está habilitada para POS. Puedes exportar tus datos desde adidas Running, pero POS todavía no tiene un importador para esos archivos.</p>
+          <p className="text-sm text-muted-foreground">POS todavía no importa automáticamente tus entrenamientos de adidas Running. Puedes exportar el historial desde tu cuenta; la importación de esos archivos aún no está disponible.</p>
           <a href="https://www.adidas.es/ayuda/adidas-runtastic/exportando-datos-cuenta" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Cómo exportar tus datos de adidas Running <ExternalLink className="h-3 w-3" /></a>
         </article>
       </section>
@@ -293,9 +307,9 @@ export function IntegrationsPage() {
         </article>
 
         <article className="glass space-y-3 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health API (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill("Aún no disponible")}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-blue-500/10 text-blue-500"><Cloud className="h-6 w-6" /></span><div><h3 className="font-semibold">Google Health (Fitbit y Pixel Watch)</h3><p className="text-xs text-muted-foreground">Datos de salud asociados a tu cuenta de Google</p></div></div>{statusPill("Aún no disponible")}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-semibold">¿Para qué sirve?</p><p className="mt-1 text-sm text-muted-foreground">Permite compartir registros compatibles de dispositivos Fitbit y Google Pixel Watch, como actividad, pasos, sueño y otras métricas disponibles.</p></div><div><p className="text-xs font-semibold">¿Dónde aparecerían?</p><p className="mt-1 text-sm text-muted-foreground">En Salud y Deportes, sin mezclar los datos de tus distintas fuentes.</p></div></div>
-          <p className="text-sm text-muted-foreground">Google sustituyó la antigua API web de Fitbit por Google Health API. POS aún no tiene habilitada esta conexión; cuando esté lista, podrás autorizarla con tu cuenta de Google.</p>
+          <p className="text-sm text-muted-foreground">Esta conexión todavía no está habilitada en POS. Cuando esté disponible, podrás autorizar qué datos de Fitbit o Pixel Watch quieres compartir.</p>
           <a href="https://developers.google.com/health/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Información oficial de Google Health <ExternalLink className="h-3 w-3" /></a>
         </article>
       </section>
@@ -304,19 +318,19 @@ export function IntegrationsPage() {
         <div className="flex items-center gap-2"><Cloud className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Fuentes de contenido</h2><p className="text-xs text-muted-foreground">Servicios que ayudan a completar fichas y portadas. No necesitan conectar una cuenta.</p></div></div>
         <div className="grid gap-3 sm:grid-cols-2">
           <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Google Books API</h3>{statusPill("Consulta automática", "good")}</div>
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Google Books</h3>{statusPill("Consulta automática", "good")}</div>
             <p className="text-sm text-muted-foreground">Busca información bibliográfica y portadas sugeridas cuando agregas un libro.</p>
             <p className="text-xs text-muted-foreground">Los resultados se utilizan en Aprendizaje → Libros. No importa tu historial de lectura ni necesita acceso a tu cuenta de Google.</p>
             <a href="https://books.google.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Google Books <ExternalLink className="h-3 w-3" /></a>
           </article>
           <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Wikipedia API</h3>{statusPill("Consulta automática", "good")}</div>
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Wikipedia</h3>{statusPill("Consulta automática", "good")}</div>
             <p className="text-sm text-muted-foreground">Ayuda a encontrar imágenes de referencia y portadas para películas y videojuegos cuando agregas una ficha.</p>
             <p className="text-xs text-muted-foreground">Se utiliza en Ocio y no lee ni modifica información de tus cuentas.</p>
             <a href="https://www.wikipedia.org/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Wikipedia <ExternalLink className="h-3 w-3" /></a>
           </article>
           <article className="glass space-y-2 rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Steam Store API</h3>{statusPill("Consulta automática", "good")}</div>
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Steam Store</h3>{statusPill("Consulta automática", "good")}</div>
             <p className="text-sm text-muted-foreground">Busca fichas e imágenes oficiales de videojuegos para completar sus portadas.</p>
             <p className="text-xs text-muted-foreground">Se utiliza en Ocio → Videojuegos. Es distinta de la conexión de biblioteca Steam: no consulta tus horas ni requiere autorizar una cuenta.</p>
             <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary underline">Abrir Steam Store <ExternalLink className="h-3 w-3" /></a>
