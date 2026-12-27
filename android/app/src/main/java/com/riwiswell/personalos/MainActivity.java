@@ -1,6 +1,6 @@
 package com.riwiswell.personalos;
 
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -27,13 +27,14 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
     private static final String HOME_URL = "https://pos.riwiswell.workers.dev/";
     private static final int FILE_CHOOSER_REQUEST = 4107;
 
     private WebView webView;
     private AppUpdater appUpdater;
     private ValueCallback<Uri[]> uploadCallback;
+    private HealthConnectBridge healthConnectBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +58,10 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(8, 13, 24));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // The bridge exposes only Health Connect read permissions/data. External
+        // links are opened outside this WebView, where this interface is absent.
+        healthConnectBridge = new HealthConnectBridge(this, webView);
+        webView.addJavascriptInterface(healthConnectBridge, "PersonalOSNative");
 
         // Apply insets to the outer container, not to the WebView's own
         // drawing surface. This moves the whole web viewport below the clock,
@@ -272,6 +277,7 @@ public class MainActivity extends Activity {
             appUpdater.close();
             appUpdater = null;
         }
+        healthConnectBridge = null;
         super.onDestroy();
     }
 }
