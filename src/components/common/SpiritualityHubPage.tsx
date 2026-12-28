@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpen, Church, HandHeart, Heart, Plus, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, Church, HandHeart, Heart, Plus, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,6 +99,15 @@ export function SpiritualityHubPage() {
 
   const todayRows = rows.filter((row) => row.entry_date === date);
   const currentCount = (kind: string) => todayRows.filter((row) => row.kind === kind).length;
+  const removeEntry = async (entry: SpiritualEntry) => {
+    if (!window.confirm("¿Eliminar este registro espiritual del " + entry.entry_date + "?")) return;
+    try {
+      await mutations.remove.mutateAsync(entry.id);
+      toast.success("Registro eliminado.");
+    } catch {
+      // El hook muestra el error de eliminación.
+    }
+  };
 
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-24">
@@ -201,6 +210,9 @@ export function SpiritualityHubPage() {
                   {item.kind === "prayer" && item.prayer_answered === true && <p className="mt-1 text-xs text-muted-foreground">Oración respondida{item.answered_note ? ": " + item.answered_note : ""}</p>}
                   {item.kind === "prayer" && item.prayer_answered === false && <p className="mt-1 text-xs text-muted-foreground">Aún no marcada como respondida</p>}
                 </div>
+                <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Eliminar registro espiritual" title="Eliminar registro" disabled={mutations.remove.isPending} onClick={() => void removeEntry(item)}>
+                  <Trash2 className="h-4 w-4 text-destructive"/>
+                </Button>
               </div>;
             })}
           </article>)}
