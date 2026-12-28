@@ -1045,7 +1045,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     return [...withoutDuplicateDemos,{
       appid:3601140,name:"Sonic Racing: CrossWorlds Demo",playtime_forever:0,
       playtime_disconnected:0,playtime_2weeks:0,rtime_last_played:0,
-      img_icon_url:"",steamid:PRIMARY_STEAM_PROFILE_ID,accountLabel:"ricardowiswell",
+      img_icon_url:"",steamid:PRIMARY_STEAM_PROFILE_ID,
       source:"own" as const,isDemo:true
     }];
   })();
