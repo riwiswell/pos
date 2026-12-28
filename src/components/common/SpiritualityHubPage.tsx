@@ -19,7 +19,6 @@ type SpiritualEntry = {
   prayer_answered?: boolean | null;
   legacy_completed?: boolean | null;
   legacy_source_log_id?: string | null;
-  legacy_completed?: boolean | null;
   minutes?: number | null;
   fasting?: boolean | null;
   answered_note?: string | null;
@@ -195,12 +194,12 @@ export function SpiritualityHubPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{item.title || KIND_LABELS[item.kind] || item.kind}</p>
                   {item.scripture_reference && <p className="text-xs text-muted-foreground">{item.scripture_reference}</p>}
-                  {item.scripture_reference && <p className="text-xs text-muted-foreground">{item.scripture_reference}</p>}
                   {item.content && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.content.replace(/\\n/g, "\n").replace(/\\r/g, "\r")}</p>}
                   {typeof item.minutes === "number" && item.minutes > 0 && <p className="mt-1 text-xs text-muted-foreground">{item.minutes} min</p>}
                   {item.fasting && <p className="mt-1 text-xs text-muted-foreground">Ayuno</p>}
                   {legacy && <p className="mt-1 text-xs text-muted-foreground">Registro histórico · {item.legacy_completed ? "Completado" : "Sin marcar"}</p>}
-                  {item.prayer_answered && <p className="mt-1 text-xs text-muted-foreground">Oración respondida{item.answered_note ? ": " + item.answered_note : ""}</p>}
+                  {item.kind === "prayer" && item.prayer_answered === true && <p className="mt-1 text-xs text-muted-foreground">Oración respondida{item.answered_note ? ": " + item.answered_note : ""}</p>}
+                  {item.kind === "prayer" && item.prayer_answered === false && <p className="mt-1 text-xs text-muted-foreground">Aún no marcada como respondida</p>}
                 </div>
               </div>;
             })}
