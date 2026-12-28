@@ -19,6 +19,10 @@ type SpiritualEntry = {
   prayer_answered?: boolean | null;
   legacy_completed?: boolean | null;
   legacy_source_log_id?: string | null;
+  legacy_completed?: boolean | null;
+  minutes?: number | null;
+  fasting?: boolean | null;
+  answered_note?: string | null;
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -40,6 +44,10 @@ export function SpiritualityHubPage() {
   const books = useLGList("learning_items");
   const [note, setNote] = useState("");
   const [reference, setReference] = useState("");
+  const [noteKind, setNoteKind] = useState("reflection");
+  const [minutes, setMinutes] = useState("");
+  const [prayerAnswered, setPrayerAnswered] = useState(false);
+  const [answeredNote, setAnsweredNote] = useState("");
   const [showNote, setShowNote] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -57,7 +65,13 @@ export function SpiritualityHubPage() {
     return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a));
   }, [rows]);
 
-  const save = async (kind: string, title: string, content: string | null = null, scripture_reference: string | null = null) => {
+  const save = async (
+    kind: string,
+    title: string,
+    content: string | null = null,
+    scripture_reference: string | null = null,
+    options: { minutes?: number | null; prayer_answered?: boolean | null; answered_note?: string | null } = {},
+  ) => {
     if (!user?.id) return;
     try {
       await mutations.create.mutateAsync({
@@ -67,19 +81,25 @@ export function SpiritualityHubPage() {
         title,
         content,
         scripture_reference,
-        prayer_answered: null,
+        minutes: options.minutes ?? null,
+        prayer_answered: kind === "prayer" ? options.prayer_answered ?? false : null,
+        answered_note: kind === "prayer" ? options.answered_note ?? null : null,
         fasting: kind === "fasting",
       });
       toast.success(kind === "prayer" ? "Oración registrada." : kind === "church" ? "Asistencia registrada." : "Registro guardado.");
       setNote("");
       setReference("");
+      setMinutes("");
+      setPrayerAnswered(false);
+      setAnsweredNote("");
       setShowNote(false);
     } catch {
-      // The mutation hook displays the database error.
+      // El hook muestra el error de guardado.
     }
   };
 
-  const currentCount = (kind: string) => rows.filter((row) => row.kind === kind).length;
+  const todayRows = rows.filter((row) => row.entry_date === date);
+  const currentCount = (kind: string) => todayRows.filter((row) => row.kind === kind).length;
 
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-4 pb-24">
@@ -117,18 +137,37 @@ export function SpiritualityHubPage() {
           <Button variant="outline" className="justify-start gap-2" onClick={() => void save("church", "Asistencia al culto")} disabled={mutations.create.isPending}><Church className="h-4 w-4" /> Asistí al culto</Button>
           <Button variant="outline" className="justify-start gap-2" onClick={() => void save("service", "Servicio")} disabled={mutations.create.isPending}><HandHeart className="h-4 w-4" /> Serví</Button>
         </div>
-        <Button variant="ghost" size="sm" className="px-1" onClick={() => setShowNote((value) => !value)}><Plus className="mr-1 h-4 w-4" /> Reflexión o gratitud</Button>
+        <Button variant="ghost" size="sm" className="px-1" onClick={() => setShowNote((value) => !value)}><Plus className="mr-1 h-4 w-4" /> Otro registro espiritual</Button>
         {showNote && <div className="space-y-2 rounded-xl border p-3">
-          <select id="spiritual-note-kind" className="h-10 w-full rounded-md border bg-background px-3 text-sm" defaultValue="reflection">
-            <option value="reflection">Reflexión</option><option value="gratitude">Gratitud</option><option value="reading">Lectura bíblica libre</option>
-          </select>
+          <label className="block space-y-1 text-xs text-muted-foreground">Tipo de registro
+            <select className="h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={noteKind} onChange={(event) => setNoteKind(event.target.value)}>
+              <option value="prayer">Oración</option>
+              <option value="church">Asistencia al culto</option>
+              <option value="service">Servicio</option>
+              <option value="reflection">Reflexión</option>
+              <option value="gratitude">Gratitud</option>
+              <option value="reading">Lectura bíblica</option>
+              <option value="prophecy">Profecía</option>
+              <option value="fasting">Ayuno</option>
+            </select>
+          </label>
           <Input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Referencia bíblica (opcional)" />
-          <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} className="w-full rounded-md border bg-background p-3 text-sm" placeholder="Escribe algo (opcional)" />
-          <Button size="sm" disabled={mutations.create.isPending} onClick={() => {
-            const selector = document.getElementById("spiritual-note-kind") as HTMLSelectElement | null;
-            const kind = selector?.value ?? "reflection";
-            void save(kind, KIND_LABELS[kind] ?? "Registro", note.trim() || null, reference.trim() || null);
-          }}>Guardar</Button>
+          <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} className="w-full rounded-md border bg-background p-3 text-sm" placeholder="Escribe una nota o reflexión (opcional)" />
+          <label className="block space-y-1 text-xs text-muted-foreground">Duración en minutos (opcional)
+            <Input type="number" min="1" max="1440" value={minutes} onChange={(event) => setMinutes(event.target.value)} placeholder="Ej. 30" />
+          </label>
+          {noteKind === "prayer" && <div className="space-y-2 rounded-lg bg-muted/40 p-2">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={prayerAnswered} onChange={(event) => setPrayerAnswered(event.target.checked)} /> Oración respondida</label>
+            {prayerAnswered && <Input value={answeredNote} onChange={(event) => setAnsweredNote(event.target.value)} placeholder="¿Cómo fue respondida? (opcional)" />}
+          </div>}
+          <Button size="sm" disabled={mutations.create.isPending || (minutes.trim() !== "" && (!Number.isInteger(Number(minutes)) || Number(minutes) < 1 || Number(minutes) > 1440))} onClick={() => {
+            const duration = minutes.trim() ? Number(minutes) : null;
+            void save(noteKind, KIND_LABELS[noteKind] ?? "Registro", note.trim() || null, reference.trim() || null, {
+              minutes: duration,
+              prayer_answered: noteKind === "prayer" ? prayerAnswered : null,
+              answered_note: answeredNote.trim() || null,
+            });
+          }}>Guardar registro</Button>
         </div>}
       </section>
 
@@ -156,9 +195,12 @@ export function SpiritualityHubPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{item.title || KIND_LABELS[item.kind] || item.kind}</p>
                   {item.scripture_reference && <p className="text-xs text-muted-foreground">{item.scripture_reference}</p>}
+                  {item.scripture_reference && <p className="text-xs text-muted-foreground">{item.scripture_reference}</p>}
                   {item.content && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.content.replace(/\\n/g, "\n").replace(/\\r/g, "\r")}</p>}
-                  {legacy && <p className="mt-1 text-xs text-muted-foreground">Registro histórico</p>}
-                  {item.prayer_answered && <p className="mt-1 text-xs text-muted-foreground">Oración respondida</p>}
+                  {typeof item.minutes === "number" && item.minutes > 0 && <p className="mt-1 text-xs text-muted-foreground">{item.minutes} min</p>}
+                  {item.fasting && <p className="mt-1 text-xs text-muted-foreground">Ayuno</p>}
+                  {legacy && <p className="mt-1 text-xs text-muted-foreground">Registro histórico · {item.legacy_completed ? "Completado" : "Sin marcar"}</p>}
+                  {item.prayer_answered && <p className="mt-1 text-xs text-muted-foreground">Oración respondida{item.answered_note ? ": " + item.answered_note : ""}</p>}
                 </div>
               </div>;
             })}
