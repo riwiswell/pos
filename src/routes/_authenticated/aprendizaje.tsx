@@ -740,7 +740,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const steamProgressPercent=hasSteamProgress?Math.round(steamProgressUnlocked/steamProgressTotal*1000)/10:0;
   const manualStoryProgress=Math.min(100,Math.max(0,Number(item.progress)||0));
   useEffect(()=>{
-    if(!isGame||!onLoadSteamAchievements||(!steamGame&&!secondarySteamGame))return;
+    if(!isGame||(steamGame?.isDemo||/\bdemo$/i.test(String(steamGame?.name||"")) )||!onLoadSteamAchievements||(!steamGame&&!secondarySteamGame))return;
     const node=cardRef.current;
     if(!node)return;
     const loadVisibleAchievements=()=>{
@@ -1032,10 +1032,17 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
   // Steam's owned-games endpoint can omit demos that are already in the user's account.
   // Keep this explicitly confirmed demo visible until Steam exposes it through that endpoint.
   const steamGames=(()=>{
-    if(!isGames||providedSteamGames||!steamLibraryQuery.isSuccess||!user?.id)return apiSteamGames;
+    const withoutDuplicateDemos=apiSteamGames.filter(game=>{
+      const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
+      if(!isDemo)return true;
+      return !apiSteamGames.some(other=>other.appid!==game.appid&&
+        !Boolean(other.isDemo||/\bdemo$/i.test(String(other.name||"")))&&
+        normalizeGameTitle(String(other.name||""))===normalizeGameTitle(String(game.name||"")));
+    });
+    if(!isGames||providedSteamGames||!steamLibraryQuery.isSuccess||!user?.id)return withoutDuplicateDemos;
     const demoKey=normalizeGameTitle("Sonic Racing: CrossWorlds");
-    if(apiSteamGames.some(game=>normalizeGameTitle(String(game.name||""))===demoKey))return apiSteamGames;
-    return [...apiSteamGames,{
+    if(withoutDuplicateDemos.some(game=>normalizeGameTitle(String(game.name||""))===demoKey))return withoutDuplicateDemos;
+    return [...withoutDuplicateDemos,{
       appid:3601140,name:"Sonic Racing: CrossWorlds Demo",playtime_forever:0,
       playtime_disconnected:0,playtime_2weeks:0,rtime_last_played:0,
       img_icon_url:"",steamid:PRIMARY_STEAM_PROFILE_ID,accountLabel:"ricardowiswell",
@@ -1126,14 +1133,15 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
           const existing=byTitle.get(key)??[...byTitle.values()].find((candidate:any)=>normalizeGameTitle(String(candidate.title||""))===key);
           const cover="https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/library_600x900_2x.jpg";
           if(existing){
+            const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
             const snapshotId=await stableSteamRowId("steam-snapshot:"+user.id+":"+existing.id+":"+game.appid);
             candidates.push({game,item:existing,steamMinutes,snapshotId});
             const storedTotal=Math.max(0,Number(existing.minutes_total)||0);
             const patch:Record<string,unknown>={};
-            // Steam is the source of truth for linked games. Session rows remain as history.
-            if(storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
+            // Steam is authoritative for the linked full game. A demo must not overwrite
+            // the full game's manual time or progress while it is a separate app.
+            if(!isDemo&&storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
             if(!existing.cover_path)patch.cover_path=cover;
-            const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
             if(existing.platform==="Steam · Demo"&&!isDemo){patch.title=String(game.name);patch.platform="Steam";}
             else if(!existing.platform)patch.platform=isDemo?"Steam · Demo":"Steam";
             if(Object.keys(patch).length)pendingUpdates.push({id:existing.id,patch});
