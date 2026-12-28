@@ -1327,6 +1327,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
       ]);
       const reused=links.filter(entry=>Boolean(entry.existing)).length;
       toast.success("Vinculación completada: "+reused+" fichas existentes conservadas y "+(createdItems||[]).length+" fichas nuevas. Los tiempos manuales de POS no se modificaron.");
+      setShowSecondaryLibrary(false);
     }catch(error){
       toast.error(error instanceof Error?"No se pudieron vincular los juegos seleccionados: "+error.message:"No se pudieron vincular los juegos seleccionados.");
     }
