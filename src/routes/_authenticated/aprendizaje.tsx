@@ -955,7 +955,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           {(isChess||isGame)&&<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Fecha de juego
             <Input className="mt-1 h-9" type="date" max={todayISO()} value={sessionDate} onChange={event=>setSessionDate(event.target.value)}/>
           </label>}
-          {(isChess||isGame)?<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Duración (horas)
+          {(isChess||isGame)?<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Duración (HH:MM)
             <Input className="mt-1 h-9" type="text" inputMode="text" placeholder="Ej. 2:30" value={sessionDurationHours} onChange={event=>setSessionDurationHours(event.target.value)}/>
           </label>:<label className="min-w-[110px] flex-1 text-[11px] text-muted-foreground">Duración
             <select className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground" value={sessionMinutePart} onChange={event=>setSessionMinutePart(event.target.value)}><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="45">45 minutos</option><option value="60">1 hora</option><option value="90">1 h 30 min</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="240">4 horas</option></select>
@@ -1140,7 +1140,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
             const patch:Record<string,unknown>={};
             // Steam is authoritative for the linked full game. A demo must not overwrite
             // the full game's manual time or progress while it is a separate app.
-            if(!isDemo&&storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
+            if((!isDemo||existing.platform==="Steam · Demo")&&storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
             if(!existing.cover_path)patch.cover_path=cover;
             if(existing.platform==="Steam · Demo"&&!isDemo){patch.title=String(game.name);patch.platform="Steam";if(String(existing.notes||"").startsWith("Demo de Steam · AppID "))patch.notes=null;}
             else if(!existing.platform)patch.platform=isDemo?"Steam · Demo":"Steam";
