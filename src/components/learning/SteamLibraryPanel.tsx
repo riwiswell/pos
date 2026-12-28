@@ -16,6 +16,7 @@ export type SteamGame = {
   source?: "own" | "family";
   playable?: boolean;
   exclude_reason?: string;
+  isDemo?: boolean;
 };
 
 export type SteamFamilyLibraryResponse = {
