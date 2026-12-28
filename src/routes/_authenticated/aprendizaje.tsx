@@ -1142,7 +1142,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
             // the full game's manual time or progress while it is a separate app.
             if(!isDemo&&storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
             if(!existing.cover_path)patch.cover_path=cover;
-            if(existing.platform==="Steam · Demo"&&!isDemo){patch.title=String(game.name);patch.platform="Steam";}
+            if(existing.platform==="Steam · Demo"&&!isDemo){patch.title=String(game.name);patch.platform="Steam";if(String(existing.notes||"").startsWith("Demo de Steam · AppID "))patch.notes=null;}
             else if(!existing.platform)patch.platform=isDemo?"Steam · Demo":"Steam";
             if(Object.keys(patch).length)pendingUpdates.push({id:existing.id,patch});
           }else{
