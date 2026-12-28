@@ -341,7 +341,21 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
         );
       })()}
       <p className="flex items-start gap-2 text-[11px] text-muted-foreground"><Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0"/>Tu avance se guarda al completar las tres lecturas del día.</p>
+      {currentDayNumber > 365 && <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
+        <p className="text-sm font-medium">Este ciclo anual ya llegó a su día 365.</p>
+        <p className="text-xs text-muted-foreground">Tu progreso y las lecturas anteriores permanecerán guardados. Puedes iniciar un nuevo año sin borrar el ciclo anterior.</p>
+        <Button onClick={() => createCycle.mutate("annual_plan")} disabled={createCycle.isPending}><Sparkles className="mr-1 h-4 w-4"/>{createCycle.isPending ? "Preparando nuevo año…" : "Comenzar un nuevo año"}</Button>
+      </div>}
       {latestCycle?.status === "completed" && <Button onClick={() => createCycle.mutate("annual_plan")} disabled={createCycle.isPending}><Sparkles className="mr-1 h-4 w-4"/>Comenzar otro año</Button>}
+      {(cyclesQuery.data ?? []).some((cycle) => cycle.id !== activeCycle.id) && <details className="rounded-xl border p-3">
+        <summary className="cursor-pointer text-sm font-medium">Historial de ciclos anteriores</summary>
+        <div className="mt-2 space-y-2">
+          {(cyclesQuery.data ?? []).filter((cycle) => cycle.id !== activeCycle.id).map((cycle) => <div key={cycle.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+            <span>{cycle.mode === "annual_plan" ? "Plan anual" : "Lectura libre"} · {cycle.start_date}</span>
+            <span className="text-muted-foreground">{cycle.status === "completed" ? "Completado" : cycle.status === "paused" ? "Conservado" : "Activo"}</span>
+          </div>)}
+        </div>
+      </details>}
     </section>
   );
 }
