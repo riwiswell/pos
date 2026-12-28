@@ -195,10 +195,11 @@ export function MoviesLibrary({ initialKind = "movie" }: { initialKind?: "movie"
   };
 
   const deleteMovie = async (movie: any) => {
+    // Remove the database record first. If that fails, keep its private cover intact.
+    await itemMutation.remove.mutateAsync(movie.id);
     if (isRemoteCover(movie.cover_path) === false && movie.cover_path) {
       await privateMediaService.removePhoto(String(movie.cover_path)).catch(() => undefined);
     }
-    await itemMutation.remove.mutateAsync(movie.id);
     toast.success((isSeries ? "Serie" : "Película") + " eliminada.");
   };
 
