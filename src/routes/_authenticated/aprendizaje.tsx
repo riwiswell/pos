@@ -233,7 +233,7 @@ function normalizeGameTitle(value:string){
   if (["lego batman 2 superheroes", "lego batman 2 dc superheroes", "lego batman 2 dc super heroes"].includes(normalized)) {
     return "lego batman 2 dc super heroes";
   }
-  return normalized.replace(/\\s+demo$/,"").trim();
+  return normalized.replace(/\s+demo$/,"").trim();
 }
 
 /** Official Steam AppIDs used as cover fallbacks when a library entry is missing. */
@@ -1133,14 +1133,14 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
             // Steam is the source of truth for linked games. Session rows remain as history.
             if(storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
             if(!existing.cover_path)patch.cover_path=cover;
-            const isDemo=Boolean(game.isDemo||/\\bdemo$/i.test(String(game.name||"")));
+            const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
             if(existing.platform==="Steam · Demo"&&!isDemo){patch.title=String(game.name);patch.platform="Steam";}
             else if(!existing.platform)patch.platform=isDemo?"Steam · Demo":"Steam";
             if(Object.keys(patch).length)pendingUpdates.push({id:existing.id,patch});
           }else{
-            const isDemo=Boolean(game.isDemo||/\\bdemo$/i.test(String(game.name||"")));
+            const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
             const inserted={title:String(game.name),kind:"video_game",minutes_total:steamMinutes,platform:isDemo?"Steam · Demo":"Steam",cover_path:cover};
-            newItems.push({user_id:user.id,...inserted,status:"active",notes:game.isDemo?"Demo de Steam · AppID "+game.appid:null,progress:0,genre:null});
+            newItems.push({user_id:user.id,...inserted,status:"active",notes:isDemo?"Demo de Steam · AppID "+game.appid:null,progress:0,genre:null});
             byTitle.set(key,inserted);
           }
         }
