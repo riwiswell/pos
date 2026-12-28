@@ -802,7 +802,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
       await onRecordSession(value,selectedDate,isChess?sessionSource:undefined,isGame?nextProgress:undefined);
       toast.success(isChess?"Tiempo de ajedrez registrado.":isGame?(steamGame?"Sesión guardada en el historial; el total sigue a Steam.":"Sesión de videojuego registrada y avance actualizado."):"Tiempo jugado guardado.");
       setRecording(false);
-      setSessionDurationHours("0,5");
+      setSessionDurationHours("0:30");
       setSessionDate(todayISO());
       setSessionSource("chess.com");
       setSessionProgress(String(item.progress??0));
@@ -899,7 +899,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           {editingLegacyTotal
             ? <div className="space-y-2">
                 <label className="block text-[11px] text-muted-foreground">Tiempo acumulado anterior (HH:MM)
-                  <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 10,1" value={legacyTotalInput} onChange={event=>setLegacyTotalInput(event.target.value)}/>
+                  <Input className="mt-1 h-9" type="text" inputMode="text" placeholder="Ej. 10:15" value={legacyTotalInput} onChange={event=>setLegacyTotalInput(event.target.value)}/>
                 </label>
                 <div className="flex justify-end gap-1">
                   <Button size="sm" variant="ghost" onClick={()=>{setLegacyTotalInput(minutesToHoursInput(totalPlayedMinutes));setEditingLegacyTotal(false);}}>Cancelar</Button>
@@ -927,7 +927,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
                           <Input className="mt-1 h-9" type="date" max={todayISO()} value={editSessionDate} onChange={event=>setEditSessionDate(event.target.value)}/>
                         </label>
                         <label className="text-[11px] text-muted-foreground">Duración (HH:MM)
-                          <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 2,3" value={editSessionHours} onChange={event=>setEditSessionHours(event.target.value)}/>
+                          <Input className="mt-1 h-9" type="text" inputMode="text" placeholder="Ej. 2:30" value={editSessionHours} onChange={event=>setEditSessionHours(event.target.value)}/>
                         </label>
                       </div>
                       <div className="flex justify-end gap-1">
@@ -956,7 +956,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
             <Input className="mt-1 h-9" type="date" max={todayISO()} value={sessionDate} onChange={event=>setSessionDate(event.target.value)}/>
           </label>}
           {(isChess||isGame)?<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Duración (horas)
-            <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 2,3" value={sessionDurationHours} onChange={event=>setSessionDurationHours(event.target.value)}/>
+            <Input className="mt-1 h-9" type="text" inputMode="text" placeholder="Ej. 2:30" value={sessionDurationHours} onChange={event=>setSessionDurationHours(event.target.value)}/>
           </label>:<label className="min-w-[110px] flex-1 text-[11px] text-muted-foreground">Duración
             <select className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground" value={sessionMinutePart} onChange={event=>setSessionMinutePart(event.target.value)}><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="45">45 minutos</option><option value="60">1 hora</option><option value="90">1 h 30 min</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="240">4 horas</option></select>
           </label>}
@@ -1417,7 +1417,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         <label className="text-xs text-muted-foreground">Objetivo<Input className="mt-1" placeholder="Ej. Terminar la historia" value={goalDescription} onChange={e=>setGoalDescription(e.target.value)}/></label>
         <label className="text-xs text-muted-foreground">Fecha objetivo<Input className="mt-1" type="date" value={goalDate} onChange={e=>setGoalDate(e.target.value)}/></label>
         <label className="text-xs text-muted-foreground">Avance (%)<Input className="mt-1" type="number" min="0" max="100" value={gameProgress} onChange={e=>setGameProgress(e.target.value)}/></label>
-        <label className="text-xs text-muted-foreground">Tiempo acumulado (HH:MM)<Input className="mt-1" type="text" inputMode="decimal" placeholder="Ej. 10,1" value={gameMinutes} disabled={Boolean(primarySteamGameForTitle(title.trim()))} onChange={e=>setGameMinutes(e.target.value)}/>{primarySteamGameForTitle(title.trim())&&<span className="mt-1 block text-[10px] text-[#4b9bc8]">Este tiempo lo actualiza Steam.</span>}</label>
+        <label className="text-xs text-muted-foreground">Tiempo acumulado (HH:MM)<Input className="mt-1" type="text" inputMode="text" placeholder="Ej. 10:15" value={gameMinutes} disabled={Boolean(primarySteamGameForTitle(title.trim()))} onChange={e=>setGameMinutes(e.target.value)}/>{primarySteamGameForTitle(title.trim())&&<span className="mt-1 block text-[10px] text-[#4b9bc8]">Este tiempo lo actualiza Steam.</span>}</label>
       </div>}
       {editingId&&<p className="text-xs text-muted-foreground">{isGames?"Puedes actualizar la ficha y el tiempo acumulado. Las sesiones detalladas se corrigen desde la tarjeta del videojuego.":"Puedes actualizar el nombre, la categoría y la descripción."}</p>}
     </div>}
