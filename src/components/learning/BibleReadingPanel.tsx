@@ -72,6 +72,20 @@ function BibleCover({ learningItemId }: { learningItemId: string }) {
   );
 }
 
+function BibleCycleHistory({ cycles, currentCycleId }: { cycles: Cycle[]; currentCycleId?: string }) {
+  const previous = cycles.filter((cycle) => cycle.id !== currentCycleId);
+  if (!previous.length) return null;
+  return <details className="rounded-xl border p-3">
+    <summary className="cursor-pointer text-sm font-medium">Historial de ciclos anteriores</summary>
+    <div className="mt-2 space-y-2">
+      {previous.map((cycle) => <div key={cycle.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+        <span>{cycle.mode === "annual_plan" ? "Plan anual" : "Lectura libre"} · {cycle.start_date}</span>
+        <span className="text-muted-foreground">{cycle.status === "completed" ? "Completado" : cycle.status === "paused" ? "Conservado" : "Activo"}</span>
+      </div>)}
+    </div>
+  </details>;
+}
+
 export function BibleReadingPanel({ learningItemId }: { learningItemId: string }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -271,6 +285,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
         <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-primary"/><h3 className="font-semibold">¡Completaste la lectura de la Biblia!</h3></div>
         <p className="mt-1 text-sm text-muted-foreground">Tu ciclo quedó guardado con sus 365 días. Puedes empezar otro año cuando quieras.</p>
         <Button className="mt-3" onClick={() => createCycle.mutate(latestCycle.mode)} disabled={createCycle.isPending}>Iniciar otro año de lectura</Button>
+        <BibleCycleHistory cycles={cyclesQuery.data ?? []} currentCycleId={latestCycle.id}/>
       </section>
     );
   }
@@ -301,6 +316,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
         <div className="grid gap-2 sm:grid-cols-[150px_1fr]"><label className="text-xs text-muted-foreground">Fecha<Input className="mt-1" type="date" value={readingDate} onChange={(event) => setReadingDate(event.target.value)}/></label><label className="text-xs text-muted-foreground">Pasaje leído<Input className="mt-1" value={passage} onChange={(event) => setPassage(event.target.value)} placeholder="Ej. Génesis 1–3"/></label></div>
         <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Nota o reflexión (opcional)"/>
         <Button size="sm" disabled={!passage.trim() || addFreeReading.isPending} onClick={() => addFreeReading.mutate()}>Guardar lectura</Button>
+        <BibleCycleHistory cycles={cyclesQuery.data ?? []} currentCycleId={activeCycle.id}/>
         <div className="space-y-2 border-t pt-3"><h4 className="text-sm font-semibold">Historial libre</h4>{(freeReadingsQuery.data ?? []).map((entry) => <article key={entry.id} className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">{entry.reading_date}</p><p className="font-medium">{entry.passage}</p>{entry.note && <p className="mt-1 text-sm text-muted-foreground">{entry.note}</p>}</article>)}{(freeReadingsQuery.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">Todavía no has guardado pasajes.</p>}</div>
       </section>
     );
@@ -347,15 +363,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
         <Button onClick={() => createCycle.mutate("annual_plan")} disabled={createCycle.isPending}><Sparkles className="mr-1 h-4 w-4"/>{createCycle.isPending ? "Preparando nuevo año…" : "Comenzar un nuevo año"}</Button>
       </div>}
       {latestCycle?.status === "completed" && <Button onClick={() => createCycle.mutate("annual_plan")} disabled={createCycle.isPending}><Sparkles className="mr-1 h-4 w-4"/>Comenzar otro año</Button>}
-      {(cyclesQuery.data ?? []).some((cycle) => cycle.id !== activeCycle.id) && <details className="rounded-xl border p-3">
-        <summary className="cursor-pointer text-sm font-medium">Historial de ciclos anteriores</summary>
-        <div className="mt-2 space-y-2">
-          {(cyclesQuery.data ?? []).filter((cycle) => cycle.id !== activeCycle.id).map((cycle) => <div key={cycle.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs">
-            <span>{cycle.mode === "annual_plan" ? "Plan anual" : "Lectura libre"} · {cycle.start_date}</span>
-            <span className="text-muted-foreground">{cycle.status === "completed" ? "Completado" : cycle.status === "paused" ? "Conservado" : "Activo"}</span>
-          </div>)}
-        </div>
-      </details>}
+      <BibleCycleHistory cycles={cyclesQuery.data ?? []} currentCycleId={activeCycle.id}/>
     </section>
   );
 }
