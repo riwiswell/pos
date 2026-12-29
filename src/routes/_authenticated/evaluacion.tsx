@@ -48,6 +48,9 @@ const DATA_SOURCES: DataSource[] = [
   { id: "workItems", module: "organizacion", table: "work_items", dateColumn: "created_at", timestamp: true },
   { id: "transactions", module: "finanzas", table: "finance_transactions", dateColumn: "occurred_on" },
   { id: "metrics", module: "salud", table: "health_metrics", dateColumn: "metric_date" },
+  { id: "nutrition", module: "salud", table: "nutrition_logs", dateColumn: "log_date" },
+  { id: "appointments", module: "salud", table: "medical_appointments", dateColumn: "appointment_at", timestamp: true },
+  { id: "cycle", module: "salud", table: "menstrual_records", dateColumn: "start_date" },
   { id: "bowel", module: "salud", table: "health_bowel_logs", dateColumn: "log_date" },
   { id: "hydration", module: "salud", table: "hydration_entries", dateColumn: "consumed_on" },
   { id: "doses", module: "salud", table: "medication_doses", dateColumn: "scheduled_at", timestamp: true },
@@ -59,6 +62,8 @@ const DATA_SOURCES: DataSource[] = [
   { id: "bucket", module: "vida", table: "bucket_list", dateColumn: "created_at", timestamp: true },
   { id: "checklists", module: "vida", table: "checklist_items", dateColumn: "created_at", timestamp: true },
   { id: "learning", module: "aprendizaje", table: "learning_items", dateColumn: "created_at", timestamp: true },
+  { id: "learningSessions", module: "aprendizaje", table: "learning_sessions", dateColumn: "session_date" },
+  { id: "games", module: "ocio", table: "learning_sessions", dateColumn: "session_date" },
   { id: "learningNotes", module: "aprendizaje", table: "learning_notes", dateColumn: "created_at", timestamp: true },
   { id: "relationships", module: "relaciones", table: "relationship_interactions", dateColumn: "interaction_on" },
   { id: "spirituality", module: "espiritualidad", table: "spiritual_entries", dateColumn: "entry_date" },
@@ -217,7 +222,7 @@ function MonthlyEvaluationPage() {
       const annual = yearEvents.filter((event) => eventBelongs(event, module));
       const sourceDetails = moduleSources(module.id).map((source) => {
         let rows = sourceRows[source.id] ?? [];
-        if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));
+        if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));\n        if (source.id === "games") rows = rows.filter((row) => ["game_steam", "game_completion"].includes(String(row.activity_type ?? "")) || /pel[ií]cula|serie|videojuego/i.test(String(row.notes ?? "")));
         if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
         const inMonth = rows.filter((row) => recordDate(row, source.dateColumn) >= month + "-01" && recordDate(row, source.dateColumn) < nextMonthValue(month) + "-01");
         const previous = rows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01");
