@@ -47,13 +47,21 @@ function steamPlaytimeMinutes(game:Pick<SteamGame,"playtime_forever"|"playtime_d
   return Math.max(0,Math.round(Number(game?.playtime_forever)||0))+Math.max(0,Math.round(Number(game?.playtime_disconnected)||0));
 }
 function minutesToHoursInput(minutes:unknown){
-  const value=Math.max(0,Number(minutes)||0);
-  return String(Number((value/60).toFixed(2)));
+  const value=Math.max(0,Math.floor(Number(minutes)||0));
+  const hours=Math.floor(value/60);
+  const remainder=value%60;
+  return String(hours)+":"+String(remainder).padStart(2,"0");
 }
 function hoursInputToMinutes(raw:string):number|null{
-  const normalized=raw.trim().replace(",",".");
-  if(!normalized)return null;
-  const hours=Number(normalized);
+  const value=raw.trim();
+  if(!value)return null;
+  const clock=value.match(/^(\d{1,5}):([0-5]\d)$/);
+  if(clock){
+    const minutes=Number(clock[1])*60+Number(clock[2]);
+    return Number.isSafeInteger(minutes)&&minutes<=1000000?minutes:null;
+  }
+  // Keep accepting older decimal-hour entries (for example 10,5) for compatibility.
+  const hours=Number(value.replace(",","."));
   if(!Number.isFinite(hours)||hours<0||hours>1000000/60)return null;
   return Math.round(hours*60);
 }
@@ -225,7 +233,7 @@ function normalizeGameTitle(value:string){
   if (["lego batman 2 superheroes", "lego batman 2 dc superheroes", "lego batman 2 dc super heroes"].includes(normalized)) {
     return "lego batman 2 dc super heroes";
   }
-  return normalized;
+  return normalized.replace(/\s+demo$/,"").trim();
 }
 
 /** Official Steam AppIDs used as cover fallbacks when a library entry is missing. */
@@ -702,7 +710,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const[findingCover,setFindingCover]=useState(false);
   const[readyRemoteGameCoverUrl,setReadyRemoteGameCoverUrl]=useState<string|null>(null);
   const[recording,setRecording]=useState(false);
-  const[sessionDurationHours,setSessionDurationHours]=useState("0,5");
+  const[sessionDurationHours,setSessionDurationHours]=useState("0:30");
   const[sessionMinutePart,setSessionMinutePart]=useState("30");
   const[sessionDate,setSessionDate]=useState(todayISO());
   const[sessionSource,setSessionSource]=useState("chess.com");
@@ -732,7 +740,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
   const steamProgressPercent=hasSteamProgress?Math.round(steamProgressUnlocked/steamProgressTotal*1000)/10:0;
   const manualStoryProgress=Math.min(100,Math.max(0,Number(item.progress)||0));
   useEffect(()=>{
-    if(!isGame||!onLoadSteamAchievements||(!steamGame&&!secondarySteamGame))return;
+    if(!isGame||(steamGame?.isDemo||/\bdemo$/i.test(String(steamGame?.name||"")) )||!onLoadSteamAchievements||(!steamGame&&!secondarySteamGame))return;
     const node=cardRef.current;
     if(!node)return;
     const loadVisibleAchievements=()=>{
@@ -794,7 +802,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
       await onRecordSession(value,selectedDate,isChess?sessionSource:undefined,isGame?nextProgress:undefined);
       toast.success(isChess?"Tiempo de ajedrez registrado.":isGame?(steamGame?"Sesión guardada en el historial; el total sigue a Steam.":"Sesión de videojuego registrada y avance actualizado."):"Tiempo jugado guardado.");
       setRecording(false);
-      setSessionDurationHours("0,5");
+      setSessionDurationHours("0:30");
       setSessionDate(todayISO());
       setSessionSource("chess.com");
       setSessionProgress(String(item.progress??0));
@@ -854,7 +862,7 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
     }finally{setUploading(false);element.value="";}
   };
   return <article ref={cardRef} className="glass flex min-w-0 items-start gap-4 overflow-hidden rounded-2xl p-3 sm:p-4">
-    <div className="relative h-[210px] w-[140px] shrink-0">
+    <div className="relative h-[168px] w-[112px] shrink-0">
       <div className="h-full w-full overflow-hidden rounded-xl border bg-muted shadow-sm">
         {cardCoverUrl?<CoverLightbox src={cardCoverUrl} fallbackSrc={fallbackCoverUrl} fallbackSrcs={steamPosterFallbacks} alt={"Portada de "+item.title} title={item.title} triggerClassName="block h-full w-full max-h-full max-w-full cursor-zoom-in" imageClassName="block h-full w-full max-h-full max-w-full object-cover"/>:
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-stone-800 via-slate-800 to-slate-950 p-2 text-center text-white">
@@ -890,8 +898,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
         {isGame&&sessionCount===0&&!steamGame&&<div className="space-y-2 rounded-lg border border-border/50 p-2">
           {editingLegacyTotal
             ? <div className="space-y-2">
-                <label className="block text-[11px] text-muted-foreground">Tiempo acumulado anterior (horas)
-                  <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 10,1" value={legacyTotalInput} onChange={event=>setLegacyTotalInput(event.target.value)}/>
+                <label className="block text-[11px] text-muted-foreground">Tiempo acumulado anterior (HH:MM)
+                  <Input className="mt-1 h-9" type="text" inputMode="text" placeholder="Ej. 10:15" value={legacyTotalInput} onChange={event=>setLegacyTotalInput(event.target.value)}/>
                 </label>
                 <div className="flex justify-end gap-1">
                   <Button size="sm" variant="ghost" onClick={()=>{setLegacyTotalInput(minutesToHoursInput(totalPlayedMinutes));setEditingLegacyTotal(false);}}>Cancelar</Button>
@@ -918,8 +926,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
                         <label className="text-[11px] text-muted-foreground">Fecha
                           <Input className="mt-1 h-9" type="date" max={todayISO()} value={editSessionDate} onChange={event=>setEditSessionDate(event.target.value)}/>
                         </label>
-                        <label className="text-[11px] text-muted-foreground">Duración (horas)
-                          <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 2,3" value={editSessionHours} onChange={event=>setEditSessionHours(event.target.value)}/>
+                        <label className="text-[11px] text-muted-foreground">Duración (HH:MM)
+                          <Input className="mt-1 h-9" type="text" inputMode="text" placeholder="Ej. 2:30" value={editSessionHours} onChange={event=>setEditSessionHours(event.target.value)}/>
                         </label>
                       </div>
                       <div className="flex justify-end gap-1">
@@ -947,8 +955,8 @@ function OtherLearningCard({item,onEdit,onDelete,onSaveCover,onRecordSession,onU
           {(isChess||isGame)&&<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Fecha de juego
             <Input className="mt-1 h-9" type="date" max={todayISO()} value={sessionDate} onChange={event=>setSessionDate(event.target.value)}/>
           </label>}
-          {(isChess||isGame)?<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Duración (horas)
-            <Input className="mt-1 h-9" type="text" inputMode="decimal" placeholder="Ej. 2,3" value={sessionDurationHours} onChange={event=>setSessionDurationHours(event.target.value)}/>
+          {(isChess||isGame)?<label className="min-w-[130px] flex-1 text-[11px] text-muted-foreground">Duración (HH:MM)
+            <Input className="mt-1 h-9" type="text" inputMode="text" placeholder="Ej. 2:30" value={sessionDurationHours} onChange={event=>setSessionDurationHours(event.target.value)}/>
           </label>:<label className="min-w-[110px] flex-1 text-[11px] text-muted-foreground">Duración
             <select className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm text-foreground" value={sessionMinutePart} onChange={event=>setSessionMinutePart(event.target.value)}><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="45">45 minutos</option><option value="60">1 hora</option><option value="90">1 h 30 min</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="240">4 horas</option></select>
           </label>}
@@ -1020,7 +1028,27 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     refetchOnWindowFocus:true,
     retry:false,
   });
-  const steamGames=providedSteamGames??steamLibraryQuery.data?.games??[];
+  const apiSteamGames=providedSteamGames??steamLibraryQuery.data?.games??[];
+  // Steam's owned-games endpoint can omit demos that are already in the user's account.
+  // Keep this explicitly confirmed demo visible until Steam exposes it through that endpoint.
+  const steamGames=(()=>{
+    const withoutDuplicateDemos=apiSteamGames.filter(game=>{
+      const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
+      if(!isDemo)return true;
+      return !apiSteamGames.some(other=>other.appid!==game.appid&&
+        !Boolean(other.isDemo||/\bdemo$/i.test(String(other.name||"")))&&
+        normalizeGameTitle(String(other.name||""))===normalizeGameTitle(String(game.name||"")));
+    });
+    if(!isGames||providedSteamGames||!steamLibraryQuery.isSuccess||!user?.id)return withoutDuplicateDemos;
+    const demoKey=normalizeGameTitle("Sonic Racing: CrossWorlds");
+    if(withoutDuplicateDemos.some(game=>normalizeGameTitle(String(game.name||""))===demoKey))return withoutDuplicateDemos;
+    return [...withoutDuplicateDemos,{
+      appid:3601140,name:"Sonic Racing: CrossWorlds Demo",playtime_forever:0,
+      playtime_disconnected:0,playtime_2weeks:0,rtime_last_played:0,
+      img_icon_url:"",steamid:PRIMARY_STEAM_PROFILE_ID,
+      source:"own" as const,isDemo:true
+    }];
+  })();
   const secondarySteamMarkers=(sessions.data||[])
     .filter((entry:any)=>entry.activity_type==="game_steam_snapshot"&&parseSteamSnapshotNote(entry.notes)?.steamid===SECONDARY_STEAM_PROFILE_ID);
   const secondarySteamAppIds=[...new Set(secondarySteamMarkers.map((entry:any)=>parseSteamSnapshotNote(entry.notes)?.appid).filter((id:any)=>Number.isSafeInteger(id)&&id>0))] as number[];
@@ -1088,7 +1116,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
     if(steamImportCompletedRef.current===steamImportSignature||steamImportInFlightRef.current===steamImportSignature)return;
     steamImportInFlightRef.current=steamImportSignature;
     void (async()=>{
-      let linkedCount=0,detectedMinutes=0,detectedGames=0,initializedBaselines=0;
+      let detectedMinutes=0,detectedGames=0;
       const newItems:Record<string,unknown>[]=[];
       const pendingUpdates:Array<{id:string;patch:Record<string,unknown>}>=[];
       const byTitle=new Map<string,any>();
@@ -1105,19 +1133,22 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
           const existing=byTitle.get(key)??[...byTitle.values()].find((candidate:any)=>normalizeGameTitle(String(candidate.title||""))===key);
           const cover="https://cdn.akamai.steamstatic.com/steam/apps/"+game.appid+"/library_600x900_2x.jpg";
           if(existing){
-            linkedCount++;
+            const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
             const snapshotId=await stableSteamRowId("steam-snapshot:"+user.id+":"+existing.id+":"+game.appid);
             candidates.push({game,item:existing,steamMinutes,snapshotId});
             const storedTotal=Math.max(0,Number(existing.minutes_total)||0);
             const patch:Record<string,unknown>={};
-            // Steam is the source of truth for linked games. Session rows remain as history.
-            if(storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
+            // Steam is authoritative for the linked full game. A demo must not overwrite
+            // the full game's manual time or progress while it is a separate app.
+            if((!isDemo||existing.platform==="Steam · Demo")&&storedTotal!==steamMinutes)patch.minutes_total=steamMinutes;
             if(!existing.cover_path)patch.cover_path=cover;
-            if(!existing.platform)patch.platform="Steam";
+            if(existing.platform==="Steam · Demo"&&!isDemo){patch.title=String(game.name);patch.platform="Steam";if(String(existing.notes||"").startsWith("Demo de Steam · AppID "))patch.notes=null;}
+            else if(!existing.platform)patch.platform=isDemo?"Steam · Demo":"Steam";
             if(Object.keys(patch).length)pendingUpdates.push({id:existing.id,patch});
           }else{
-            const inserted={title:String(game.name),kind:"video_game",minutes_total:steamMinutes,platform:"Steam",cover_path:cover};
-            newItems.push({user_id:user.id,...inserted,status:"active",notes:null,progress:0,genre:null});
+            const isDemo=Boolean(game.isDemo||/\bdemo$/i.test(String(game.name||"")));
+            const inserted={title:String(game.name),kind:"video_game",minutes_total:steamMinutes,platform:isDemo?"Steam · Demo":"Steam",cover_path:cover};
+            newItems.push({user_id:user.id,...inserted,status:"active",notes:isDemo?"Demo de Steam · AppID "+game.appid:null,progress:0,genre:null});
             byTitle.set(key,inserted);
           }
         }
@@ -1143,7 +1174,6 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
           const nextNote=steamSnapshotNote(Number(game.appid),steamMinutes);
           if(!marker||!previous||previous.appid!==Number(game.appid)){
             seeds.push({id:snapshotId,user_id:user.id,learning_item_id:item.id,session_date:todayISO(),minutes:0,activity_type:"game_steam_snapshot",notes:nextNote});
-            initializedBaselines++;
             continue;
           }
           if(steamMinutes<=previous.minutes){
@@ -1205,13 +1235,12 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
           if(valid.length){
             const {error}=await (supabase as any).from("learning_sessions").upsert(valid,{onConflict:"id"});
             if(error)throw error;
-            initializedBaselines+=valid.length;
           }
         }
         await Promise.all(pendingUpdates.map(({id,patch})=>m.update.mutateAsync({id,patch})));
         steamImportCompletedRef.current=steamImportSignature;
         if(detectedMinutes>0)toast.success("Steam detectó "+detectedMinutes+" minutos nuevos en "+detectedGames+" juego(s); quedaron en tu historial.");
-        else if(newItems.length||pendingUpdates.length||initializedBaselines>0)toast.success("Steam integrado: "+newItems.length+" juegos nuevos, "+linkedCount+" vinculados y "+initializedBaselines+" contadores inicializados.");
+
 
       }catch(error){
         toast.error(error instanceof Error?"No se pudo completar la sincronización Steam: "+error.message:"No se pudo completar la sincronización Steam.");
@@ -1298,6 +1327,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
       ]);
       const reused=links.filter(entry=>Boolean(entry.existing)).length;
       toast.success("Vinculación completada: "+reused+" fichas existentes conservadas y "+(createdItems||[]).length+" fichas nuevas. Los tiempos manuales de POS no se modificaron.");
+      setShowSecondaryLibrary(false);
     }catch(error){
       toast.error(error instanceof Error?"No se pudieron vincular los juegos seleccionados: "+error.message:"No se pudieron vincular los juegos seleccionados.");
     }
@@ -1387,7 +1417,7 @@ function OtherLearning({mode="resources",steamGames:providedSteamGames}:{mode?:"
         <label className="text-xs text-muted-foreground">Objetivo<Input className="mt-1" placeholder="Ej. Terminar la historia" value={goalDescription} onChange={e=>setGoalDescription(e.target.value)}/></label>
         <label className="text-xs text-muted-foreground">Fecha objetivo<Input className="mt-1" type="date" value={goalDate} onChange={e=>setGoalDate(e.target.value)}/></label>
         <label className="text-xs text-muted-foreground">Avance (%)<Input className="mt-1" type="number" min="0" max="100" value={gameProgress} onChange={e=>setGameProgress(e.target.value)}/></label>
-        <label className="text-xs text-muted-foreground">Tiempo acumulado (horas)<Input className="mt-1" type="text" inputMode="decimal" placeholder="Ej. 10,1" value={gameMinutes} disabled={Boolean(primarySteamGameForTitle(title.trim()))} onChange={e=>setGameMinutes(e.target.value)}/>{primarySteamGameForTitle(title.trim())&&<span className="mt-1 block text-[10px] text-[#4b9bc8]">Este tiempo lo actualiza Steam.</span>}</label>
+        <label className="text-xs text-muted-foreground">Tiempo acumulado (HH:MM)<Input className="mt-1" type="text" inputMode="text" placeholder="Ej. 10:15" value={gameMinutes} disabled={Boolean(primarySteamGameForTitle(title.trim()))} onChange={e=>setGameMinutes(e.target.value)}/>{primarySteamGameForTitle(title.trim())&&<span className="mt-1 block text-[10px] text-[#4b9bc8]">Este tiempo lo actualiza Steam.</span>}</label>
       </div>}
       {editingId&&<p className="text-xs text-muted-foreground">{isGames?"Puedes actualizar la ficha y el tiempo acumulado. Las sesiones detalladas se corrigen desde la tarjeta del videojuego.":"Puedes actualizar el nombre, la categoría y la descripción."}</p>}
     </div>}
