@@ -203,12 +203,21 @@ function MonthlyEvaluationPage() {
   const query = useQuery({
     queryKey: ["monthly-ai-evaluation", month],
     queryFn: async () => {
-      const [yearEvents, previousEvents, sourceRows] = await Promise.all([
+      const previousYear = String(Number(month.slice(0, 4)) - 1);
+      const [yearEvents, previousEvents, sourceRows, previousSourceRows] = await Promise.all([
         fetchEvents(bounds.yearStart, bounds.nextYear),
         fetchEvents(bounds.previousStart, bounds.start),
         Promise.all(DATA_SOURCES.map(async (source) => [source.id, await fetchTableRows(source, month.slice(0, 4))] as const)),
+        month.endsWith("-01")
+          ? Promise.all(DATA_SOURCES.map(async (source) => [source.id, await fetchTableRows(source, previousYear)] as const))
+          : Promise.resolve([] as (readonly [string, Record<string, unknown>[]])[]),
       ]);
-      return { yearEvents, previousEvents, sourceRows: Object.fromEntries(sourceRows) as Record<string, Record<string, unknown>[]> };
+      return {
+        yearEvents,
+        previousEvents,
+        sourceRows: Object.fromEntries(sourceRows) as Record<string, Record<string, unknown>[]>,
+        previousSourceRows: Object.fromEntries(previousSourceRows) as Record<string, Record<string, unknown>[]>,
+      };
     },
     staleTime: 60_000,
   });
@@ -222,7 +231,7 @@ function MonthlyEvaluationPage() {
     const included = MODULES.filter((item) => selected.includes(item.id));
     const eventBelongs = (event: LifeEvent, module: typeof MODULES[number]) => (module.entities as readonly string[]).includes(event.entity_type);
     const moduleSources = (moduleId: string) => DATA_SOURCES.filter((source) => source.module === moduleId);
-    const sourceRows = query.data?.sourceRows ?? {};
+    const sourceRows = query.data?.sourceRows ?? {};\n    const previousSourceRows = query.data?.previousSourceRows ?? {};
     const lines = included.map((module) => {
       const current = currentEvents.filter((event) => eventBelongs(event, module));
       const prior = priorMonthEvents.filter((event) => eventBelongs(event, module));
@@ -233,7 +242,7 @@ function MonthlyEvaluationPage() {
         if (source.id === "games") rows = rows.filter((row) => ["game_steam", "game_completion"].includes(String(row.activity_type ?? "")) || /pel[ií]cula|serie|videojuego/i.test(String(row.notes ?? "")));
         if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
         const inMonth = rows.filter((row) => recordDate(row, source.dateColumn) >= month + "-01" && recordDate(row, source.dateColumn) < nextMonthValue(month) + "-01");
-        const previous = rows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01");
+        const priorRows = month.endsWith("-01") ? previousSourceRows[source.id] ?? [] : rows;\n        const previous = priorRows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01");
         const count = rows.length;
         return {
           name: source.table,
