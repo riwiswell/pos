@@ -16,9 +16,9 @@ export const Route = createFileRoute("/_authenticated/evaluacion")({
 });
 
 const MODULES = [
-  { id: "organizacion", label: "Organización", entities: ["habit_logs", "work_items", "work_sessions"] },
-  { id: "finanzas", label: "Finanzas", entities: ["finance_transactions"] },
-  { id: "salud", label: "Salud", entities: ["health_metrics"] },
+  { id: "organizacion", label: "Organización", entities: ["habit_logs", "work_items", "work_sessions", "daily_focus"] },
+  { id: "finanzas", label: "Finanzas", entities: ["finance_transactions", "finance_budgets", "finance_debts", "finance_savings_goals", "finance_investments", "finance_external_snapshots"] },
+  { id: "salud", label: "Salud", entities: ["health_metrics", "medication_stock_movements", "menstrual_daily_logs"] },
   { id: "deportes", label: "Deportes", entities: ["sport_activities"] },
   { id: "diario", label: "Diario", entities: ["journal_entries"] },
   { id: "emociones", label: "Emociones", entities: ["emotional_entries", "emotion_logs"] },
@@ -26,8 +26,8 @@ const MODULES = [
   { id: "vida", label: "Vida", entities: ["life_goals", "routines", "routine_logs", "checklists", "bucket_list"] },
   { id: "aprendizaje", label: "Aprendizaje", entities: ["learning_sessions", "learning_items"] },
   { id: "relaciones", label: "Relaciones", entities: ["relationship_interactions"] },
-  { id: "espiritualidad", label: "Espiritualidad", entities: ["spiritual_entries"] },
-  { id: "gamificacion", label: "Gamificación", entities: ["gamification_xp_events", "gamification_achievements"] },
+  { id: "espiritualidad", label: "Espiritualidad", entities: ["spiritual_entries", "spiritual_goals", "bible_reading_cycles", "bible_reading_day_progress", "bible_free_readings", "bible_reading_completions"] },
+  { id: "gamificacion", label: "Gamificación", entities: ["gamification_xp_events", "gamification_achievements", "gamification_challenges"] },
 ] as const;
 
 type LifeEvent = {
@@ -42,15 +42,24 @@ type LifeEvent = {
 type DataSource = { id: string; module: string; table: string; dateColumn: string; timestamp?: boolean };
 const DATA_SOURCES: DataSource[] = [
   { id: "habits", module: "organizacion", table: "habit_logs", dateColumn: "date" },
+  { id: "habitDefinitions", module: "organizacion", table: "habits", dateColumn: "created_at", timestamp: true },
+  { id: "dailyFocus", module: "organizacion", table: "daily_focus", dateColumn: "focus_date" },
   { id: "routineLogs", module: "organizacion", table: "routine_logs", dateColumn: "log_date" },
   { id: "workSessions", module: "organizacion", table: "work_sessions", dateColumn: "session_date" },
   { id: "planner", module: "organizacion", table: "planner_items", dateColumn: "scheduled_on" },
   { id: "workItems", module: "organizacion", table: "work_items", dateColumn: "created_at", timestamp: true },
   { id: "transactions", module: "finanzas", table: "finance_transactions", dateColumn: "occurred_on" },
+  { id: "budgets", module: "finanzas", table: "finance_budgets", dateColumn: "start_on" },
+  { id: "debts", module: "finanzas", table: "finance_debts", dateColumn: "updated_at", timestamp: true },
+  { id: "savingsGoals", module: "finanzas", table: "finance_savings_goals", dateColumn: "updated_at", timestamp: true },
+  { id: "investments", module: "finanzas", table: "finance_investments", dateColumn: "updated_at", timestamp: true },
+  { id: "externalFinance", module: "finanzas", table: "finance_external_snapshots", dateColumn: "period_start" },
   { id: "metrics", module: "salud", table: "health_metrics", dateColumn: "metric_date" },
   { id: "nutrition", module: "salud", table: "nutrition_logs", dateColumn: "log_date" },
   { id: "appointments", module: "salud", table: "medical_appointments", dateColumn: "appointment_at", timestamp: true },
   { id: "cycle", module: "salud", table: "menstrual_records", dateColumn: "start_date" },
+  { id: "cycleDaily", module: "salud", table: "menstrual_daily_logs", dateColumn: "log_date" },
+  { id: "stockMovements", module: "salud", table: "medication_stock_movements", dateColumn: "created_at", timestamp: true },
   { id: "bowel", module: "salud", table: "health_bowel_logs", dateColumn: "log_date" },
   { id: "hydration", module: "salud", table: "hydration_entries", dateColumn: "consumed_on" },
   { id: "doses", module: "salud", table: "medication_doses", dateColumn: "scheduled_at", timestamp: true },
@@ -67,8 +76,14 @@ const DATA_SOURCES: DataSource[] = [
   { id: "learningNotes", module: "aprendizaje", table: "learning_notes", dateColumn: "created_at", timestamp: true },
   { id: "relationships", module: "relaciones", table: "relationship_interactions", dateColumn: "interaction_on" },
   { id: "spirituality", module: "espiritualidad", table: "spiritual_entries", dateColumn: "entry_date" },
+  { id: "spiritualGoals", module: "espiritualidad", table: "spiritual_goals", dateColumn: "created_at", timestamp: true },
+  { id: "bibleCycles", module: "espiritualidad", table: "bible_reading_cycles", dateColumn: "start_date" },
+  { id: "bibleProgress", module: "espiritualidad", table: "bible_reading_day_progress", dateColumn: "updated_at", timestamp: true },
+  { id: "bibleFree", module: "espiritualidad", table: "bible_free_readings", dateColumn: "reading_date" },
+  { id: "bibleLegacy", module: "espiritualidad", table: "bible_reading_completions", dateColumn: "completed_at", timestamp: true },
   { id: "xp", module: "gamificacion", table: "gamification_xp_events", dateColumn: "created_at", timestamp: true },
   { id: "achievements", module: "gamificacion", table: "gamification_achievements", dateColumn: "unlocked_at", timestamp: true },
+  { id: "challenges", module: "gamificacion", table: "gamification_challenges", dateColumn: "created_at", timestamp: true },
 ];
 
 async function fetchTableRows(source: DataSource, year: string): Promise<Record<string, unknown>[]> {
@@ -104,8 +119,8 @@ function recordDate(row: Record<string, unknown>, column: string) {
 
 function describeRecord(row: Record<string, unknown>, dateColumn: string) {
   const date = recordDate(row, dateColumn);
-  const title = row.title ?? row.name ?? row.activity_name ?? row.reason ?? row.type ?? row.kind ?? row.sport_type ?? "Registro";
-  const detailKeys = ["status", "completed", "value", "target", "unit", "amount", "minutes", "duration_minutes", "distance_km", "xp", "progress", "kind", "type", "notes"];
+  const title = row.title ?? row.name ?? row.activity_name ?? row.passage ?? row.scripture_reference ?? row.reason ?? row.type ?? row.kind ?? row.sport_type ?? row.mode ?? "Registro";
+  const detailKeys = ["status", "completed", "first_done", "second_done", "third_done", "completed_at", "day_number", "mode", "completed", "value", "target", "unit", "amount", "minutes", "duration_minutes", "distance_km", "xp", "progress", "kind", "type", "start_date", "end_date", "balance", "principal", "target_amount", "current_amount", "invested_amount", "current_value", "income", "expense", "passage", "scripture_reference", "note", "notes"];
   const details = detailKeys.filter((key) => row[key] !== undefined && row[key] !== null && row[key] !== "")
     .map((key) => key.replaceAll("_", " ") + ": " + String(row[key]).slice(0, 240)).join("; ");
   return "- " + date + " · " + String(title) + (details ? " (" + details + ")" : "");
