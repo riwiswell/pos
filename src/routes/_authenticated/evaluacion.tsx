@@ -108,7 +108,7 @@ async function fetchTableRows(source: DataSource, year: string): Promise<Record<
 function recordDate(row: Record<string, unknown>, column: string) {
   const value = row[column];
   if (typeof value !== "string") return "";
-  if (["created_at", "scheduled_at", "appointment_at", "unlocked_at"].includes(column)) {
+  if (column.endsWith("_at")) {
     const parsed = new Date(value);
     if (!Number.isNaN(parsed.getTime())) {
       return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(parsed);
@@ -120,7 +120,7 @@ function recordDate(row: Record<string, unknown>, column: string) {
 function describeRecord(row: Record<string, unknown>, dateColumn: string) {
   const date = recordDate(row, dateColumn);
   const title = row.title ?? row.name ?? row.activity_name ?? row.passage ?? row.scripture_reference ?? row.reason ?? row.type ?? row.kind ?? row.sport_type ?? row.mode ?? "Registro";
-  const detailKeys = ["status", "completed", "first_done", "second_done", "third_done", "completed_at", "day_number", "mode", "completed", "value", "target", "unit", "amount", "minutes", "duration_minutes", "distance_km", "xp", "progress", "kind", "type", "start_date", "end_date", "balance", "principal", "target_amount", "current_amount", "invested_amount", "current_value", "income", "expense", "passage", "scripture_reference", "note", "notes"];
+  const detailKeys = ["status", "completed", "first_done", "second_done", "third_done", "completed_at", "day_number", "mode", "value", "target", "unit", "amount", "minutes", "duration_minutes", "distance_km", "xp", "progress", "kind", "type", "start_date", "end_date", "balance", "principal", "target_amount", "current_amount", "invested_amount", "current_value", "income", "expense", "passage", "scripture_reference", "note", "notes"];
   const details = detailKeys.filter((key) => row[key] !== undefined && row[key] !== null && row[key] !== "")
     .map((key) => key.replaceAll("_", " ") + ": " + String(row[key]).slice(0, 240)).join("; ");
   return "- " + date + " · " + String(title) + (details ? " (" + details + ")" : "");
