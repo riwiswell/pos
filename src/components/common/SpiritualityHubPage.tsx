@@ -21,7 +21,7 @@ type SpiritualEntry = {
   legacy_source_log_id?: string | null;
   minutes?: number | null;
   fasting?: boolean | null;
-  prophecy?: boolean | null;
+  prophecy?: string | null;
   answered_note?: string | null;
 };
 
@@ -85,7 +85,7 @@ export function SpiritualityHubPage() {
         prayer_answered: kind === "prayer" ? options.prayer_answered ?? false : null,
         answered_note: kind === "prayer" ? options.answered_note ?? null : null,
         fasting: kind === "fasting",
-        prophecy: kind === "prophecy",
+        prophecy: kind === "prophecy" ? "Profecía" : null,
       });
       toast.success(kind === "prayer" ? "Oración registrada." : kind === "church" ? "Asistencia registrada." : "Registro guardado.");
       setNote("");
