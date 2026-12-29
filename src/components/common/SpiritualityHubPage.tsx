@@ -99,8 +99,9 @@ export function SpiritualityHubPage() {
     }
   };
 
-  const todayRows = rows.filter((row) => row.entry_date === date);
-  const currentCount = (kind: string) => todayRows.filter((row) => row.kind === kind).length;
+  const selectedYear = date.slice(0, 4);
+  const yearRows = rows.filter((row) => row.entry_date.slice(0, 4) === selectedYear);
+  const currentCount = (kind: string) => yearRows.filter((row) => row.kind === kind).length;
   const removeEntry = async (entry: SpiritualEntry) => {
     if (!window.confirm("¿Eliminar este registro espiritual del " + entry.entry_date + "?")) return;
     try {
@@ -125,15 +126,15 @@ export function SpiritualityHubPage() {
       <section className="grid grid-cols-3 gap-2">
         <article className="glass flex items-center gap-2 rounded-xl p-3">
           <Heart className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0"><p className="text-xl font-semibold tabular-nums">{currentCount("prayer")}</p><p className="text-xs text-muted-foreground">Oraciones</p></div>
+          <div className="min-w-0"><p className="text-xl font-semibold tabular-nums">{currentCount("prayer")}</p><p className="text-xs text-muted-foreground">Oraciones · {selectedYear}</p></div>
         </article>
         <article className="glass flex items-center gap-2 rounded-xl p-3">
           <Church className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0"><p className="text-xl font-semibold tabular-nums">{currentCount("church")}</p><p className="text-xs text-muted-foreground">Cultos</p></div>
+          <div className="min-w-0"><p className="text-xl font-semibold tabular-nums">{currentCount("church")}</p><p className="text-xs text-muted-foreground">Cultos · {selectedYear}</p></div>
         </article>
         <article className="glass flex items-center gap-2 rounded-xl p-3">
           <HandHeart className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0"><p className="text-xl font-semibold tabular-nums">{currentCount("service")}</p><p className="text-xs text-muted-foreground">Servicio</p></div>
+          <div className="min-w-0"><p className="text-xl font-semibold tabular-nums">{currentCount("service")}</p><p className="text-xs text-muted-foreground">Servicio · {selectedYear}</p></div>
         </article>
       </section>
 
