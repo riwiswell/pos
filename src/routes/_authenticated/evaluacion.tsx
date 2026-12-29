@@ -39,6 +39,66 @@ type LifeEvent = {
   payload: Record<string, unknown> | null;
 };
 
+type DataSource = { id: string; module: string; table: string; dateColumn: string; timestamp?: boolean };
+const DATA_SOURCES: DataSource[] = [
+  { id: "habits", module: "organizacion", table: "habit_logs", dateColumn: "date" },
+  { id: "routineLogs", module: "organizacion", table: "routine_logs", dateColumn: "log_date" },
+  { id: "workSessions", module: "organizacion", table: "work_sessions", dateColumn: "session_date" },
+  { id: "planner", module: "organizacion", table: "planner_items", dateColumn: "scheduled_on" },
+  { id: "workItems", module: "organizacion", table: "work_items", dateColumn: "created_at", timestamp: true },
+  { id: "transactions", module: "finanzas", table: "finance_transactions", dateColumn: "occurred_on" },
+  { id: "metrics", module: "salud", table: "health_metrics", dateColumn: "metric_date" },
+  { id: "bowel", module: "salud", table: "health_bowel_logs", dateColumn: "log_date" },
+  { id: "hydration", module: "salud", table: "hydration_entries", dateColumn: "consumed_on" },
+  { id: "doses", module: "salud", table: "medication_doses", dateColumn: "scheduled_at", timestamp: true },
+  { id: "sports", module: "deportes", table: "sport_activities", dateColumn: "activity_date" },
+  { id: "journal", module: "diario", table: "journal_entries", dateColumn: "entry_date" },
+  { id: "emotions", module: "emociones", table: "journal_entries", dateColumn: "entry_date" },
+  { id: "goals", module: "vida", table: "life_goals", dateColumn: "created_at", timestamp: true },
+  { id: "routines", module: "vida", table: "routines", dateColumn: "created_at", timestamp: true },
+  { id: "bucket", module: "vida", table: "bucket_list", dateColumn: "created_at", timestamp: true },
+  { id: "checklists", module: "vida", table: "checklist_items", dateColumn: "created_at", timestamp: true },
+  { id: "learning", module: "aprendizaje", table: "learning_items", dateColumn: "created_at", timestamp: true },
+  { id: "learningNotes", module: "aprendizaje", table: "learning_notes", dateColumn: "created_at", timestamp: true },
+  { id: "relationships", module: "relaciones", table: "relationship_interactions", dateColumn: "interaction_on" },
+  { id: "spirituality", module: "espiritualidad", table: "spiritual_entries", dateColumn: "entry_date" },
+  { id: "xp", module: "gamificacion", table: "gamification_xp_events", dateColumn: "created_at", timestamp: true },
+  { id: "achievements", module: "gamificacion", table: "gamification_achievements", dateColumn: "unlocked_at", timestamp: true },
+];
+
+async function fetchTableRows(source: DataSource, year: string): Promise<Record<string, unknown>[]> {
+  const db = supabase as any;
+  const from = source.timestamp ? year + "-01-01T05:00:00.000Z" : year + "-01-01";
+  const to = source.timestamp ? String(Number(year) + 1) + "-01-01T05:00:00.000Z" : String(Number(year) + 1) + "-01-01";
+  const rows: Record<string, unknown>[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await db.from(source.table).select("*")
+      .gte(source.dateColumn, from).lt(source.dateColumn, to)
+      .order(source.dateColumn, { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error("No se pudieron consultar " + source.table + ": " + error.message);
+    const page = (data ?? []) as Record<string, unknown>[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows;
+}
+
+function recordDate(row: Record<string, unknown>, column: string) {
+  const value = row[column];
+  return typeof value === "string" ? value.slice(0, 10) : "";
+}
+
+function describeRecord(row: Record<string, unknown>, dateColumn: string) {
+  const date = recordDate(row, dateColumn);
+  const title = row.title ?? row.name ?? row.activity_name ?? row.reason ?? row.type ?? row.kind ?? row.sport_type ?? "Registro";
+  const detailKeys = ["status", "completed", "value", "target", "unit", "amount", "minutes", "duration_minutes", "distance_km", "xp", "progress", "kind", "type", "notes"];
+  const details = detailKeys.filter((key) => row[key] !== undefined && row[key] !== null && row[key] !== "")
+    .map((key) => key.replaceAll("_", " ") + ": " + String(row[key]).slice(0, 240)).join("; ");
+  return "- " + date + " · " + String(title) + (details ? " (" + details + ")" : "");
+}
+
 const PROMPT = `Actúa como un equipo interdisciplinario de análisis de productividad, hábitos, comportamiento y desarrollo personal. Evalúa mi mes con rigor, empatía y honestidad. No afirmes ser psicólogo ni emitas diagnósticos clínicos.
 
 Analiza:
@@ -131,11 +191,12 @@ function MonthlyEvaluationPage() {
   const query = useQuery({
     queryKey: ["monthly-ai-evaluation", month],
     queryFn: async () => {
-      const [yearEvents, previousEvents] = await Promise.all([
+      const [yearEvents, previousEvents, sourceRows] = await Promise.all([
         fetchEvents(bounds.yearStart, bounds.nextYear),
         fetchEvents(bounds.previousStart, bounds.start),
+        Promise.all(DATA_SOURCES.map(async (source) => [source.id, await fetchTableRows(source, month.slice(0, 4))] as const)),
       ]);
-      return { yearEvents, previousEvents };
+      return { yearEvents, previousEvents, sourceRows: Object.fromEntries(sourceRows) as Record<string, Record<string, unknown>[]> };
     },
     staleTime: 60_000,
   });
@@ -148,37 +209,72 @@ function MonthlyEvaluationPage() {
     const priorMonthEvents = month.endsWith("-01") ? previousEvents : yearEvents.filter((event) => event.event_at >= previousMonth.start && event.event_at < previousMonth.end);
     const included = MODULES.filter((item) => selected.includes(item.id));
     const eventBelongs = (event: LifeEvent, module: typeof MODULES[number]) => (module.entities as readonly string[]).includes(event.entity_type);
+    const moduleSources = (moduleId: string) => DATA_SOURCES.filter((source) => source.module === moduleId);
+    const sourceRows = query.data?.sourceRows ?? {};
     const lines = included.map((module) => {
       const current = currentEvents.filter((event) => eventBelongs(event, module));
       const prior = priorMonthEvents.filter((event) => eventBelongs(event, module));
       const annual = yearEvents.filter((event) => eventBelongs(event, module));
-      const covered = current.length + prior.length + annual.length > 0 || module.entities.some((entity) => ["habit_logs", "work_items", "work_sessions", "finance_transactions", "health_metrics", "journal_entries", "learning_sessions", "relationship_interactions", "spiritual_entries"].includes(entity));
+      const sourceDetails = moduleSources(module.id).map((source) => {
+        let rows = sourceRows[source.id] ?? [];
+        if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));
+        if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
+        const inMonth = rows.filter((row) => recordDate(row, source.dateColumn) >= month + "-01" && recordDate(row, source.dateColumn) < nextMonthValue(month) + "-01");
+        const previous = rows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01");
+        const count = rows.length;
+        return {
+          name: source.table,
+          current: inMonth,
+          previous: previous,
+          annual: count,
+          dateColumn: source.dateColumn,
+        };
+      });
+      const directCurrent = sourceDetails.reduce((sum, source) => sum + source.current.length, 0);
+      const directPrevious = sourceDetails.reduce((sum, source) => sum + source.previous.length, 0);
+      const directAnnual = sourceDetails.reduce((sum, source) => sum + source.annual, 0);
+      const eventSummary = current.length ? "Eventos de bitácora complementarios: " + current.length : "";
+      const detail = sourceDetails.map((source) =>
+        source.name + ": " + source.current.length + " en el mes; " + source.previous.length + " el mes anterior; " + source.annual + " en el año." +
+        (source.current.length ? "\\n" + source.current.slice(0, 80).map((row) => describeRecord(row, source.dateColumn)).join("\\n") : "")
+      ).join("\\n");
       return [
         "### " + module.label,
-        "Registros del mes: " + current.length,
-        "Registros del mes anterior: " + prior.length,
-        "Registros acumulados del año: " + annual.length,
-        "Cobertura de la bitácora: " + (covered ? "hay fuente de eventos para esta área" : "sin eventos disponibles en la bitácora central; no interpretar como inactividad"),
-        current.length ? "Detalle del mes:\\n" + current.slice(0, 100).map(describeEvent).join("\\n") : "Detalle del mes: sin eventos registrados en la bitácora central.",
-      ].join("\\n");
+        "Registros de fuentes directas del mes: " + directCurrent,
+        "Registros de fuentes directas del mes anterior: " + directPrevious,
+        "Registros acumulados en las fuentes del año: " + directAnnual,
+        eventSummary,
+        detail || "No hay fuentes directas configuradas para este módulo.",
+        "Nota: los recuentos reflejan registros almacenados en las tablas indicadas; no equivalen por sí solos al cumplimiento de metas.",
+      ].filter(Boolean).join("\\n");
     }).join("\\n\\n");
-    const total = included.reduce((sum, module) => sum + currentEvents.filter((event) => eventBelongs(event, module)).length, 0);
-    const prevTotal = included.reduce((sum, module) => sum + priorMonthEvents.filter((event) => eventBelongs(event, module)).length, 0);
+    const total = included.reduce((sum, module) => sum + moduleSources(module.id).reduce((subtotal, source) => {
+      let rows = sourceRows[source.id] ?? [];
+      if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));
+      if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
+      return subtotal + rows.filter((row) => recordDate(row, source.dateColumn) >= month + "-01" && recordDate(row, source.dateColumn) < nextMonthValue(month) + "-01").length;
+    }, 0), 0);
+    const prevTotal = included.reduce((sum, module) => sum + moduleSources(module.id).reduce((subtotal, source) => {
+      let rows = sourceRows[source.id] ?? [];
+      if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));
+      if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
+      return subtotal + rows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01").length;
+    }, 0), 0);
     return [
       "# EVALUACIÓN PERSONAL MENSUAL",
       "Periodo: " + formatMonth(month),
       "Módulos incluidos: " + included.map((item) => item.label).join(", "),
       "",
       "## RESUMEN CUANTITATIVO DE LA BITÁCORA",
-      "Eventos registrados este mes en los módulos seleccionados: " + total,
-      "Eventos del mes anterior: " + prevTotal,
-      "Eventos acumulados en el año calendario: " + included.reduce((sum, module) => sum + yearEvents.filter((event) => eventBelongs(event, module)).length, 0),
+      "Registros almacenados este mes en las fuentes directas seleccionadas: " + total,
+      "Registros del mes anterior en las fuentes directas: " + prevTotal,
+      "Registros acumulados en las fuentes directas del año: " + included.reduce((sum, module) => sum + moduleSources(module.id).reduce((subtotal, source) => subtotal + (sourceRows[source.id] ?? []).length, 0), 0),
       "",
       "## DATOS POR MÓDULO",
       lines || "No hay módulos seleccionados.",
       "",
       "## LIMITACIONES DE LOS DATOS",
-      "Este informe se construye con los eventos que POS ha emitido a su bitácora central (life_events). No todos los módulos y tipos de registro tienen actualmente un emisor conectado. Un cero o una sección sin eventos significa que no hay datos disponibles en esta fuente, no que la actividad no se haya realizado. No se calculan porcentajes de metas cuando la bitácora no contiene sus objetivos y denominadores.",
+      "Este informe consulta directamente las tablas indicadas en cada módulo y añade los eventos disponibles de la bitácora central. Algunas funciones, objetivos o integraciones pueden no tener un registro de actividad fechado; los ceros no demuestran inactividad. No se calculan porcentajes de cumplimiento si no existe una meta y un denominador verificables.",
       "",
       "## PROMPT DE ANÁLISIS",
       PROMPT,
@@ -250,7 +346,7 @@ function MonthlyEvaluationPage() {
   );
 }
 
-function previousMonthValue(value: string) {
+function nextMonthValue(value: string) {\n  const [year, month] = value.split("-").map(Number);\n  const date = new Date(Date.UTC(year, month, 1));\n  return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");\n}\n\nfunction previousMonthValue(value: string) {
   const [year, month] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 2, 1));
   return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");
