@@ -16,6 +16,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         },
       }}
       {...props}
+      closeButton
     />
   );
 };
