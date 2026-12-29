@@ -6,7 +6,6 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
-      closeButton
       toastOptions={{
         classNames: {
           toast:
@@ -17,6 +16,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         },
       }}
       {...props}
+      closeButton
     />
   );
 };
