@@ -352,13 +352,19 @@ function MonthlyEvaluationPage() {
 
       <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
         <div className="mb-1 flex items-center gap-2 font-medium"><Sparkles className="h-4 w-4" /> Transparencia de los datos</div>
-        La versión inicial utiliza la bitácora central de POS. Los módulos que todavía no envían todos sus registros a esa bitácora se identificarán como cobertura pendiente, nunca como falta de productividad.
+        POS consulta directamente los registros fechados de los módulos y añade eventos de la bitácora central. Los módulos sin registros o sin una fuente fechada no se califican como inactividad ni como falta de productividad.
       </div>
     </main>
   );
 }
 
-function nextMonthValue(value: string) {\n  const [year, month] = value.split("-").map(Number);\n  const date = new Date(Date.UTC(year, month, 1));\n  return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");\n}\n\nfunction previousMonthValue(value: string) {
+function nextMonthValue(value: string) {
+  const [year, month] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month, 1));
+  return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");
+}
+
+function previousMonthValue(value: string) {
   const [year, month] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 2, 1));
   return date.getUTCFullYear() + "-" + String(date.getUTCMonth() + 1).padStart(2, "0");
