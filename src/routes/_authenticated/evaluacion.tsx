@@ -229,7 +229,8 @@ function MonthlyEvaluationPage() {
       const annual = yearEvents.filter((event) => eventBelongs(event, module));
       const sourceDetails = moduleSources(module.id).map((source) => {
         let rows = sourceRows[source.id] ?? [];
-        if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));\n        if (source.id === "games") rows = rows.filter((row) => ["game_steam", "game_completion"].includes(String(row.activity_type ?? "")) || /pel[ií]cula|serie|videojuego/i.test(String(row.notes ?? "")));
+        if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));
+        if (source.id === "games") rows = rows.filter((row) => ["game_steam", "game_completion"].includes(String(row.activity_type ?? "")) || /pel[ií]cula|serie|videojuego/i.test(String(row.notes ?? "")));
         if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
         const inMonth = rows.filter((row) => recordDate(row, source.dateColumn) >= month + "-01" && recordDate(row, source.dateColumn) < nextMonthValue(month) + "-01");
         const previous = rows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01");
@@ -248,8 +249,8 @@ function MonthlyEvaluationPage() {
       const eventSummary = current.length ? "Eventos de bitácora complementarios: " + current.length : "";
       const detail = sourceDetails.map((source) =>
         source.name + ": " + source.current.length + " en el mes; " + source.previous.length + " el mes anterior; " + source.annual + " en el año." +
-        (source.current.length ? "\\n" + source.current.slice(0, 80).map((row) => describeRecord(row, source.dateColumn)).join("\\n") : "")
-      ).join("\\n");
+        (source.current.length ? "\n" + source.current.slice(0, 80).map((row) => describeRecord(row, source.dateColumn)).join("\n") : "")
+      ).join("\n");
       return [
         "### " + module.label,
         "Registros de fuentes directas del mes: " + directCurrent,
@@ -258,8 +259,8 @@ function MonthlyEvaluationPage() {
         eventSummary,
         detail || "No hay fuentes directas configuradas para este módulo.",
         "Nota: los recuentos reflejan registros almacenados en las tablas indicadas; no equivalen por sí solos al cumplimiento de metas.",
-      ].filter(Boolean).join("\\n");
-    }).join("\\n\\n");
+      ].filter(Boolean).join("\n");
+    }).join("\n\n");
     const total = included.reduce((sum, module) => sum + moduleSources(module.id).reduce((subtotal, source) => {
       let rows = sourceRows[source.id] ?? [];
       if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));
@@ -290,7 +291,7 @@ function MonthlyEvaluationPage() {
       "",
       "## PROMPT DE ANÁLISIS",
       PROMPT,
-    ].join("\\n");
+    ].join("\n");
   }, [query.data, bounds, month, selected, today]);
 
   const copy = async () => {
