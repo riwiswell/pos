@@ -92,7 +92,14 @@ async function fetchTableRows(source: DataSource, year: string): Promise<Record<
 
 function recordDate(row: Record<string, unknown>, column: string) {
   const value = row[column];
-  return typeof value === "string" ? value.slice(0, 10) : "";
+  if (typeof value !== "string") return "";
+  if (["created_at", "scheduled_at", "appointment_at", "unlocked_at"].includes(column)) {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(parsed);
+    }
+  }
+  return value.slice(0, 10);
 }
 
 function describeRecord(row: Record<string, unknown>, dateColumn: string) {
