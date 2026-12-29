@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Check, CheckCheck, ClipboardCheck, Copy, FileText, LoaderCircle, Sparkles } from "lucide-react";
+import { CalendarDays, ClipboardCheck, Copy, FileText, LoaderCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -145,7 +145,7 @@ function MonthlyEvaluationPage() {
     const previousEvents = query.data?.previousEvents ?? [];
     const currentEvents = yearEvents.filter((event) => event.event_at >= bounds.start && event.event_at < bounds.end);
     const previousMonth = monthBounds(previousMonthValue(month));
-    const priorMonthEvents = month === today.slice(0, 4) + "-01" ? previousEvents : yearEvents.filter((event) => event.event_at >= previousMonth.start && event.event_at < previousMonth.end);
+    const priorMonthEvents = month.endsWith("-01") ? previousEvents : yearEvents.filter((event) => event.event_at >= previousMonth.start && event.event_at < previousMonth.end);
     const included = MODULES.filter((item) => selected.includes(item.id));
     const eventBelongs = (event: LifeEvent, module: typeof MODULES[number]) => (module.entities as readonly string[]).includes(event.entity_type);
     const lines = included.map((module) => {
