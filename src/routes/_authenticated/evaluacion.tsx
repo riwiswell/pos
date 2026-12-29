@@ -231,7 +231,8 @@ function MonthlyEvaluationPage() {
     const included = MODULES.filter((item) => selected.includes(item.id));
     const eventBelongs = (event: LifeEvent, module: typeof MODULES[number]) => (module.entities as readonly string[]).includes(event.entity_type);
     const moduleSources = (moduleId: string) => DATA_SOURCES.filter((source) => source.module === moduleId);
-    const sourceRows = query.data?.sourceRows ?? {};\n    const previousSourceRows = query.data?.previousSourceRows ?? {};
+    const sourceRows = query.data?.sourceRows ?? {};
+    const previousSourceRows = query.data?.previousSourceRows ?? {};
     const lines = included.map((module) => {
       const current = currentEvents.filter((event) => eventBelongs(event, module));
       const prior = priorMonthEvents.filter((event) => eventBelongs(event, module));
@@ -242,7 +243,8 @@ function MonthlyEvaluationPage() {
         if (source.id === "games") rows = rows.filter((row) => ["game_steam", "game_completion"].includes(String(row.activity_type ?? "")) || /pel[ií]cula|serie|videojuego/i.test(String(row.notes ?? "")));
         if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
         const inMonth = rows.filter((row) => recordDate(row, source.dateColumn) >= month + "-01" && recordDate(row, source.dateColumn) < nextMonthValue(month) + "-01");
-        const priorRows = month.endsWith("-01") ? previousSourceRows[source.id] ?? [] : rows;\n        const previous = priorRows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01");
+        const priorRows = month.endsWith("-01") ? previousSourceRows[source.id] ?? [] : rows;
+        const previous = priorRows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01");
         const count = rows.length;
         return {
           name: source.table,
@@ -277,8 +279,9 @@ function MonthlyEvaluationPage() {
       return subtotal + rows.filter((row) => recordDate(row, source.dateColumn) >= month + "-01" && recordDate(row, source.dateColumn) < nextMonthValue(month) + "-01").length;
     }, 0), 0);
     const prevTotal = included.reduce((sum, module) => sum + moduleSources(module.id).reduce((subtotal, source) => {
-      let rows = sourceRows[source.id] ?? [];
+      let rows = month.endsWith("-01") ? previousSourceRows[source.id] ?? [] : sourceRows[source.id] ?? [];
       if (source.id === "emotions") rows = rows.filter((row) => String(row.title ?? "").startsWith("Emoción ·"));
+      if (source.id === "games") rows = rows.filter((row) => ["game_steam", "game_completion"].includes(String(row.activity_type ?? "")) || /pel[ií]cula|serie|videojuego/i.test(String(row.notes ?? "")));
       if (source.id === "journal") rows = rows.filter((row) => !String(row.title ?? "").startsWith("Emoción ·"));
       return subtotal + rows.filter((row) => recordDate(row, source.dateColumn) >= previousMonthValue(month) + "-01" && recordDate(row, source.dateColumn) < month + "-01").length;
     }, 0), 0);
