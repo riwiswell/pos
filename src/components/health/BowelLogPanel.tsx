@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { ErrorState } from "@/components/common/States";
 import { useGlobalDate } from "@/hooks/use-global-date";
 import { useAuth } from "@/hooks/use-auth";
-import { usePersonalDateList, usePersonalMutations, usePersonalRecentList } from "@/hooks/use-personal-domains";
+import { usePersonalDateList, usePersonalList, usePersonalMutations } from "@/hooks/use-personal-domains";
 import { todayISO } from "@/lib/date";
 
 type BowelLog = {
@@ -108,7 +108,8 @@ export function BowelLogPanel() {
   const [editing, setEditing] = useState<BowelLog | null>(null);
 
   const dayQuery = usePersonalDateList<BowelLog>("health_bowel_logs", "log_date", logDate);
-  const historyQuery = usePersonalRecentList<BowelLog>("health_bowel_logs", "log_date", 100);
+  const historyQuery = usePersonalList<BowelLog>("health_bowel_logs", "log_date");
+  const [historyPeriod, setHistoryPeriod] = useState<"week" | "month" | "year" | "all">("month");
   const mutations = usePersonalMutations("health_bowel_logs");
 
   useEffect(() => {
@@ -119,7 +120,39 @@ export function BowelLogPanel() {
     () => [...(dayQuery.data ?? [])].sort((a, b) => String(b.log_time).localeCompare(String(a.log_time)) || b.created_at.localeCompare(a.created_at)),
     [dayQuery.data],
   );
-  const recentEntries = (historyQuery.data ?? []).slice(0, 8);
+  const historyGroups = useMemo(() => {
+    const [year, month, day] = date.split("-").map(Number);
+    const anchor = new Date(Date.UTC(year, month - 1, day));
+    let start = new Date(Date.UTC(year, month - 1, day));
+    let end = new Date(Date.UTC(year, month - 1, day));
+    if (historyPeriod === "week") {
+      const weekdayFromMonday = (anchor.getUTCDay() + 6) % 7;
+      start.setUTCDate(start.getUTCDate() - weekdayFromMonday);
+      end.setUTCDate(start.getUTCDate() + 6);
+    } else if (historyPeriod === "month") {
+      start = new Date(Date.UTC(year, month - 1, 1));
+      end = new Date(Date.UTC(year, month, 0));
+    } else if (historyPeriod === "year") {
+      start = new Date(Date.UTC(year, 0, 1));
+      end = new Date(Date.UTC(year, 11, 31));
+    } else {
+      start = new Date(Date.UTC(1900, 0, 1));
+      end = new Date(Date.UTC(9999, 11, 31));
+    }
+    const toISO = (value: Date) => value.toISOString().slice(0, 10);
+    const startDate = toISO(start);
+    const endDate = toISO(end);
+    const filtered = (historyQuery.data ?? [])
+      .filter((entry) => entry.log_date >= startDate && entry.log_date <= endDate)
+      .sort((a, b) => b.log_date.localeCompare(a.log_date) || String(b.log_time).localeCompare(String(a.log_time)));
+    const groups = new Map<string, BowelLog[]>();
+    for (const entry of filtered) {
+      const items = groups.get(entry.log_date) ?? [];
+      items.push(entry);
+      groups.set(entry.log_date, items);
+    }
+    return [...groups.entries()];
+  }, [historyQuery.data, date, historyPeriod]);
 
   const resetForm = () => {
     setEditing(null);
@@ -289,19 +322,42 @@ export function BowelLogPanel() {
         </div>
       </div>
 
-      {recentEntries.length > 0 && (
-        <div className="rounded-2xl border border-border p-4">
-          <h3 className="font-semibold">Fechas recientes</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {recentEntries.map((entry) => (
-              <button key={entry.id} type="button" onClick={() => setLogDate(entry.log_date)}
-                className={"rounded-full border px-3 py-1.5 text-xs " + (entry.log_date === logDate ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-accent")}>
-                {formatLogDate(entry.log_date)} · {String(entry.log_time).slice(0, 5)}
-              </button>
-            ))}
-          </div>
+      <div className="glass space-y-3 rounded-2xl p-4">
+        <div>
+          <h3 className="font-semibold">Historial de idas al baño</h3>
+          <p className="text-xs text-muted-foreground">Consulta tus registros por periodo. Se conserva el historial completo.</p>
         </div>
-      )}
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1">
+          {([
+            ["week", "Semana"],
+            ["month", "Mes"],
+            ["year", "Año"],
+            ["all", "Todo"],
+          ] as const).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={historyPeriod === value}
+              onClick={() => setHistoryPeriod(value)}
+              className={"rounded-lg px-2 py-2 text-xs font-medium transition-colors " + (historyPeriod === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {historyQuery.isLoading && <p className="text-sm text-muted-foreground">Cargando historial completo…</p>}
+        {historyQuery.isError && <ErrorState message={historyQuery.error instanceof Error ? historyQuery.error.message : "No se pudo cargar el historial completo."} />}
+        {!historyQuery.isLoading && !historyQuery.isError && historyGroups.length === 0 && (
+          <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No hay registros en este periodo.</p>
+        )}
+        <div className="space-y-4">
+          {historyGroups.map(([day, items]) => (
+            <div key={day} className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold capitalize">{formatLogDate(day)}</h4>
+                <span className="text-xs text-muted-foreground">{items.length} {items.length === 1 ? "registro" : "registros"}</span>
+              </div>
+              {items.map((entry) => <BowelLogCard key={entry.id} entry={entry} onEdit={startEdit} onDelete={(value) => void remove(value)} />)}
+            </div>
+          ))}
+        </div>
+      </div>
 
       <p className="text-xs text-muted-foreground">
         Es un registro personal de seguimiento, no un diagnóstico ni un sustituto de valoración médica.
