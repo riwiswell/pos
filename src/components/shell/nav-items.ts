@@ -1,4 +1,4 @@
-import { BookOpen, Heart, BriefcaseBusiness, Gamepad2, HeartHandshake, HeartPulse, Home, Trophy, User, Wallet, Church, ListTodo, Languages, CalendarDays, Repeat, Bike, Cable } from "lucide-react";
+import { BookOpen, Heart, BriefcaseBusiness, Gamepad2, HeartHandshake, HeartPulse, Home, Trophy, User, Wallet, Church, ListTodo, Languages, CalendarDays, Repeat, Bike, Cable, ClipboardCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface NavItem {
@@ -19,6 +19,7 @@ export interface NavGroup {
 
 export const NAV_ITEMS: NavItem[] = [
   { to: "/inicio", label: "Inicio", icon: Home, key: "inicio", helpKey: "dashboard" },
+  { to: "/evaluacion", label: "Evaluación IA", icon: ClipboardCheck, key: "evaluacion", helpKey: "dashboard" },
   { to: "/organizacion", label: "Organización", icon: BriefcaseBusiness, key: "organizacion", helpKey: "habits" },
   { to: "/finanzas", label: "Finanzas", icon: Wallet, key: "finanzas", helpKey: "finance" },
   { to: "/salud", label: "Salud", icon: HeartPulse, key: "salud", helpKey: "health" },
