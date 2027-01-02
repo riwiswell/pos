@@ -149,13 +149,15 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   };
 
   const createCycle = useMutation({
-    mutationFn: async (mode: "annual_plan" | "free") => {
+    mutationFn: async (input: "annual_plan" | "free" | { mode: "annual_plan" | "free"; startDate?: string }) => {
       if (!user?.id) throw new Error("Inicia sesión para guardar tu plan.");
+      const mode = typeof input === "string" ? input : input.mode;
+      const startDate = typeof input === "string" ? todayISO() : input.startDate ?? todayISO();
       const { error: pauseError } = await db.from("bible_reading_cycles")
         .update({ status: "paused" }).eq("user_id", user.id).eq("learning_item_id", learningItemId).eq("status", "active");
       if (pauseError) throw pauseError;
       const { data, error } = await db.from("bible_reading_cycles").insert({
-        user_id: user.id, learning_item_id: learningItemId, mode, start_date: todayISO(), status: "active",
+        user_id: user.id, learning_item_id: learningItemId, mode, start_date: startDate, status: "active",
       }).select("*").single();
       if (error) throw error;
       const { error: preferenceError } = await db.from("bible_reading_preferences")
@@ -206,16 +208,29 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
     onError: (error) => toast.error(message(error)),
   });
 
-  // La preferencia inicial de la base de datos es el plan anual.
-  // Solo se crea automáticamente el primer ciclo; nunca se reinicia un historial existente.
+  // El plan anual pertenece al año calendario: cada 1 de enero comienza un ciclo nuevo.
+  // El ciclo anterior se conserva pausado en el historial; sus lecturas nunca se borran.
+  // Si POS se abre después del 1 de enero, el nuevo ciclo se ancla igualmente al 1 de enero.
   useEffect(() => {
     if (!user?.id || !cyclesQuery.isSuccess || !preferenceQuery.isSuccess) return;
-    if ((cyclesQuery.data ?? []).length > 0 || preferredMode !== "annual_plan") return;
-    if (!createCycle.isPending && !createCycle.isSuccess) createCycle.mutate("annual_plan");
+    if (preferredMode !== "annual_plan" || createCycle.isPending || createCycle.isSuccess) return;
+    const calendarYearStart = todayISO().slice(0, 4) + "-01-01";
+    if (!activeCycle) {
+      if ((cyclesQuery.data ?? []).length === 0) {
+        createCycle.mutate({ mode: "annual_plan", startDate: calendarYearStart });
+      }
+      return;
+    }
+    if (activeCycle.mode === "annual_plan" && activeCycle.start_date < calendarYearStart) {
+      createCycle.mutate({ mode: "annual_plan", startDate: calendarYearStart });
+    }
   }, [
     user?.id,
     cyclesQuery.isSuccess,
     cyclesQuery.data?.length,
+    activeCycle?.id,
+    activeCycle?.mode,
+    activeCycle?.start_date,
     preferenceQuery.isSuccess,
     preferredMode,
     createCycle.isPending,
