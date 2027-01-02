@@ -128,7 +128,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const progressQuery = useQuery({
     queryKey: ["bible-reading-progress", displayCycle?.id],
     queryFn: async () => {
-      if (!activeCycle) return [] as DayProgress[];
+      if (!displayCycle) return [] as DayProgress[];
       const { data, error } = await db.from("bible_reading_day_progress").select("*")
         .eq("cycle_id", displayCycle?.id ?? activeCycle.id).order("day_number");
       if (error) throw error;
@@ -268,23 +268,23 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const percent = biblePlanProgress(completedDays);
   const currentDayNumber = displayCycle?.mode === "annual_plan" ? dayNumberForDate(displayCycle.start_date, selectedPlanDate) : 0;
   useEffect(() => {
-    if (activeCycle?.mode === "annual_plan" && completedDays === 365 && activeCycle.status === "active" && !finishCycle.isPending) {
+    if (displayCycle?.id === activeCycle?.id && selectedPlanDate === todayISO() && activeCycle?.mode === "annual_plan" && completedDays === 365 && activeCycle.status === "active" && !finishCycle.isPending) {
       finishCycle.mutate();
     }
   }, [activeCycle?.id, activeCycle?.mode, activeCycle?.status, completedDays]);
 
   useEffect(() => {
-    if (activeCycle?.mode !== "annual_plan") return;
+    if (displayCycle?.mode !== "annual_plan") return;
     if (currentDayNumber < 1 || currentDayNumber > 365) return;
-    if (autoScrolledCycleId.current === activeCycle.id) return;
+    if (autoScrolledCycleId.current === displayCycle.id) return;
     const frame = window.requestAnimationFrame(() => {
       const todayCard = todayCardRef.current;
       if (!todayCard) return;
       todayCard.scrollIntoView({ behavior: "smooth", block: "center" });
-      autoScrolledCycleId.current = activeCycle.id;
+      autoScrolledCycleId.current = displayCycle.id;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeCycle?.id, activeCycle?.mode, currentDayNumber]);
+  }, [displayCycle?.id, displayCycle?.mode, currentDayNumber]);
 
   const todayPlanDay = displayCycle?.mode === "annual_plan" && currentDayNumber >= 1 && currentDayNumber <= 365
     ? BIBLE_READING_PLAN[currentDayNumber - 1]
