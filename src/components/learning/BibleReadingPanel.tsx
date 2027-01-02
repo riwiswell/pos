@@ -34,9 +34,10 @@ type DayProgress = {
 type FreeReading = { id: string; reading_date: string; passage: string; note: string | null };
 
 function dayNumberForDate(startDate: string, date: string) {
-  const start = new Date(startDate + "T12:00:00");
-  const target = new Date(date + "T12:00:00");
-  return Math.floor((target.getTime() - start.getTime()) / 86_400_000) + 1;
+  // Use UTC calendar dates so local timezone/DST cannot shift a reading by one day.
+  const start = Date.parse(startDate + "T00:00:00.000Z");
+  const target = Date.parse(date + "T00:00:00.000Z");
+  return Math.round((target - start) / 86_400_000) + 1;
 }
 
 function displayDate(date: string) {
@@ -121,20 +122,23 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const activeCycle = (cyclesQuery.data ?? []).find((cycle) => cycle.status === "active") ?? null;
   const latestCycle = (cyclesQuery.data ?? [])[0] ?? null;
   // Resolve the cycle that contains the date being inspected, not always the active cycle.
-  const displayCycle = (cyclesQuery.data ?? [])
-    .filter((cycle) => cycle.mode === "annual_plan" && cycle.start_date <= selectedPlanDate)
-    .sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ?? activeCycle;
+  const annualCycles = (cyclesQuery.data ?? [])
+    .filter((cycle) => cycle.mode === "annual_plan")
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+  // A historical date must resolve to the cycle that actually covered it.
+  // Never fall back to the current cycle: that incorrectly showed Jan 1 for dates in Dec.
+  const displayCycle = [...annualCycles].reverse().find((cycle) => cycle.start_date <= selectedPlanDate) ?? null;
 
   const progressQuery = useQuery({
     queryKey: ["bible-reading-progress", displayCycle?.id],
     queryFn: async () => {
       if (!displayCycle) return [] as DayProgress[];
       const { data, error } = await db.from("bible_reading_day_progress").select("*")
-        .eq("cycle_id", displayCycle?.id ?? activeCycle.id).order("day_number");
+        .eq("cycle_id", displayCycle.id).order("day_number");
       if (error) throw error;
       return (data ?? []) as DayProgress[];
     },
-    enabled: displayCycle?.mode === "annual_plan",
+    enabled: Boolean(displayCycle?.mode === "annual_plan"),
   });
   const freeReadingsQuery = useQuery({
     queryKey: ["bible-free-readings", learningItemId],
@@ -266,7 +270,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const completedDays = progressRows.filter((row) => row.first_done && row.second_done && row.third_done).length;
   const partialDays = progressRows.filter((row) => Number(row.first_done) + Number(row.second_done) + Number(row.third_done) > 0 && !(row.first_done && row.second_done && row.third_done)).length;
   const percent = biblePlanProgress(completedDays);
-  const currentDayNumber = displayCycle?.mode === "annual_plan" ? dayNumberForDate(displayCycle.start_date, selectedPlanDate) : 0;
+  const currentDayNumber = displayCycle ? dayNumberForDate(displayCycle.start_date, selectedPlanDate) : 0;
   useEffect(() => {
     if (displayCycle?.id === activeCycle?.id && selectedPlanDate === todayISO() && activeCycle?.mode === "annual_plan" && completedDays === 365 && activeCycle.status === "active" && !finishCycle.isPending) {
       finishCycle.mutate();
@@ -353,8 +357,9 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       <div className="grid grid-cols-3 gap-2"><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{completedDays}</p><p className="text-[10px] text-muted-foreground">Días completos</p></div><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{partialDays}</p><p className="text-[10px] text-muted-foreground">Días empezados</p></div><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{365 - completedDays}</p><p className="text-[10px] text-muted-foreground">Días por completar</p></div></div>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background/60 p-3">
         <label className="text-xs font-medium text-muted-foreground">Consultar lectura de otra fecha<Input className="mt-1 w-full sm:w-auto" type="date" value={selectedPlanDate} onChange={(event) => setSelectedPlanDate(event.target.value)} /></label>
-        <span className="text-xs text-muted-foreground">{displayCycle?.id !== activeCycle?.id ? "Mostrando un ciclo anterior; su historial permanece intacto." : "Puedes consultar fechas anteriores o futuras."}</span>
+        <span className="text-xs text-muted-foreground">{displayCycle ? (displayCycle.id !== activeCycle?.id ? "Ciclo histórico · registros originales conservados." : "Ciclo actual.") : "No hay un ciclo anual iniciado para esta fecha."}</span>
       </div>
+      {!displayCycle && <div className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No existe un ciclo anual para el {displayDate(selectedPlanDate)}. El historial de los ciclos existentes no se modifica.</div>}
       {todayPlanDay && (() => {
         const row = progressByDay.get(todayPlanDay.dayNumber);
         const flags = [Boolean(row?.first_done), Boolean(row?.second_done), Boolean(row?.third_done)];
