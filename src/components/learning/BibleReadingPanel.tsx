@@ -91,6 +91,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const queryClient = useQueryClient();
   const [passage, setPassage] = useState("");
   const [readingDate, setReadingDate] = useState(todayISO());
+  const [selectedPlanDate, setSelectedPlanDate] = useState(todayISO());
   const [note, setNote] = useState("");
   const todayCardRef = useRef<HTMLElement | null>(null);
   const autoScrolledCycleId = useRef<string | null>(null);
@@ -119,17 +120,21 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const preferredMode = preferenceQuery.data?.mode ?? "annual_plan";
   const activeCycle = (cyclesQuery.data ?? []).find((cycle) => cycle.status === "active") ?? null;
   const latestCycle = (cyclesQuery.data ?? [])[0] ?? null;
+  // Resolve the cycle that contains the date being inspected, not always the active cycle.
+  const displayCycle = (cyclesQuery.data ?? [])
+    .filter((cycle) => cycle.mode === "annual_plan" && cycle.start_date <= selectedPlanDate)
+    .sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ?? activeCycle;
 
   const progressQuery = useQuery({
-    queryKey: ["bible-reading-progress", activeCycle?.id],
+    queryKey: ["bible-reading-progress", displayCycle?.id],
     queryFn: async () => {
       if (!activeCycle) return [] as DayProgress[];
       const { data, error } = await db.from("bible_reading_day_progress").select("*")
-        .eq("cycle_id", activeCycle.id).order("day_number");
+        .eq("cycle_id", displayCycle?.id ?? activeCycle.id).order("day_number");
       if (error) throw error;
       return (data ?? []) as DayProgress[];
     },
-    enabled: activeCycle?.mode === "annual_plan",
+    enabled: displayCycle?.mode === "annual_plan",
   });
   const freeReadingsQuery = useQuery({
     queryKey: ["bible-free-readings", learningItemId],
@@ -174,7 +179,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
 
   const saveDay = useMutation({
     mutationFn: async ({ day, field, checked }: { day: number; field: "first_done" | "second_done" | "third_done"; checked: boolean }) => {
-      if (!user?.id || !activeCycle) throw new Error("No hay un ciclo anual activo.");
+      if (!user?.id || !displayCycle) throw new Error("No hay un ciclo anual para esta fecha.");
       const existing = progressByDay.get(day);
       const values = {
         first_done: Boolean(existing?.first_done),
@@ -185,7 +190,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       const completed = values.first_done && values.second_done && values.third_done;
       const wasCompleted = Boolean(existing?.completed_at) || Boolean(existing?.first_done && existing?.second_done && existing?.third_done);
       const { error } = await db.from("bible_reading_day_progress").upsert({
-        cycle_id: activeCycle.id, user_id: user.id, day_number: day,
+        cycle_id: displayCycle.id, user_id: user.id, day_number: day,
         ...values, completed_at: completed ? existing?.completed_at ?? new Date().toISOString() : null,
       }, { onConflict: "cycle_id,day_number" });
       if (error) throw error;
@@ -261,7 +266,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
   const completedDays = progressRows.filter((row) => row.first_done && row.second_done && row.third_done).length;
   const partialDays = progressRows.filter((row) => Number(row.first_done) + Number(row.second_done) + Number(row.third_done) > 0 && !(row.first_done && row.second_done && row.third_done)).length;
   const percent = biblePlanProgress(completedDays);
-  const currentDayNumber = activeCycle?.mode === "annual_plan" ? dayNumberForDate(activeCycle.start_date, todayISO()) : 0;
+  const currentDayNumber = displayCycle?.mode === "annual_plan" ? dayNumberForDate(displayCycle.start_date, selectedPlanDate) : 0;
   useEffect(() => {
     if (activeCycle?.mode === "annual_plan" && completedDays === 365 && activeCycle.status === "active" && !finishCycle.isPending) {
       finishCycle.mutate();
@@ -281,7 +286,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
     return () => window.cancelAnimationFrame(frame);
   }, [activeCycle?.id, activeCycle?.mode, currentDayNumber]);
 
-  const todayPlanDay = activeCycle?.mode === "annual_plan" && currentDayNumber >= 1 && currentDayNumber <= 365
+  const todayPlanDay = displayCycle?.mode === "annual_plan" && currentDayNumber >= 1 && currentDayNumber <= 365
     ? BIBLE_READING_PLAN[currentDayNumber - 1]
     : undefined;
 
@@ -346,6 +351,10 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       </div>
       <div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all" style={{ width: percent + "%" }}/></div>
       <div className="grid grid-cols-3 gap-2"><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{completedDays}</p><p className="text-[10px] text-muted-foreground">Días completos</p></div><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{partialDays}</p><p className="text-[10px] text-muted-foreground">Días empezados</p></div><div className="rounded-xl border bg-background/70 p-2.5"><p className="text-lg font-semibold tabular-nums">{365 - completedDays}</p><p className="text-[10px] text-muted-foreground">Días por completar</p></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background/60 p-3">
+        <label className="text-xs font-medium text-muted-foreground">Consultar lectura de otra fecha<Input className="mt-1 w-full sm:w-auto" type="date" value={selectedPlanDate} onChange={(event) => setSelectedPlanDate(event.target.value)} /></label>
+        <span className="text-xs text-muted-foreground">{displayCycle?.id !== activeCycle?.id ? "Mostrando un ciclo anterior; su historial permanece intacto." : "Puedes consultar fechas anteriores o futuras."}</span>
+      </div>
       {todayPlanDay && (() => {
         const row = progressByDay.get(todayPlanDay.dayNumber);
         const flags = [Boolean(row?.first_done), Boolean(row?.second_done), Boolean(row?.third_done)];
@@ -354,7 +363,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
         return (
           <article ref={todayCardRef} aria-current="date" className="rounded-xl border border-primary/50 bg-background/80 p-3 ring-1 ring-primary/20">
             <div className="flex items-center justify-between gap-2">
-              <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Lecturas de hoy · Día {todayPlanDay.dayNumber}</p><p className="text-xs text-muted-foreground">{displayDate(todayISO())}</p></div>
+              <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Lecturas · Día {todayPlanDay.dayNumber}</p><p className="text-xs text-muted-foreground">{displayDate(selectedPlanDate)}</p></div>
               <span className="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">{completed ? "Completo" : completedCount + "/3 lecturas"}</span>
             </div>
             <div className="mt-2 space-y-1.5">
@@ -372,7 +381,7 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
         );
       })()}
       <p className="flex items-start gap-2 text-[11px] text-muted-foreground"><Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0"/>Tu avance se guarda al completar las tres lecturas del día.</p>
-      {currentDayNumber > 365 && <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
+      {currentDayNumber > 365 && displayCycle?.id === activeCycle?.id && <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
         <p className="text-sm font-medium">Este ciclo anual ya llegó a su día 365.</p>
         <p className="text-xs text-muted-foreground">Tu progreso y las lecturas anteriores permanecerán guardados. Puedes iniciar un nuevo año sin borrar el ciclo anterior.</p>
         <Button onClick={() => createCycle.mutate("annual_plan")} disabled={createCycle.isPending}><Sparkles className="mr-1 h-4 w-4"/>{createCycle.isPending ? "Preparando nuevo año…" : "Comenzar un nuevo año"}</Button>
