@@ -201,7 +201,8 @@ export function BibleReadingPanel({ learningItemId }: { learningItemId: string }
       return { completed, newlyCompleted: completed && !wasCompleted };
     },
     onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: ["bible-reading-progress", activeCycle?.id] });
+      // Invalidate the exact cycle currently being viewed, including historical cycles.
+      void queryClient.invalidateQueries({ queryKey: ["bible-reading-progress"] });
       if (result.newlyCompleted) toast.success("¡Completaste las tres lecturas del día! +15 XP.");
     },
     onError: (error) => toast.error(message(error)),
